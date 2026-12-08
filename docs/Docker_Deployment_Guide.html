@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Docker Deployment Basics</title>
+<style>
+  :root {
+    --bg: #faf8f4;
+    --surface: #ffffff;
+    --surface-2: #f1eee8;
+    --text: #1f1d1a;
+    --muted: #5f5a52;
+    --border: #e2ddd3;
+    --accent: #1d63c9;
+    --accent-soft: #e5eefb;
+    --good: #1f7a45;
+    --good-soft: #e3f3e9;
+    --bad: #b3261e;
+    --bad-soft: #fbe7e5;
+    --warn: #8a5a00;
+    --warn-soft: #fbf0d9;
+    --code-bg: #f4f1ec;
+    --code-text: #2a2722;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #161513;
+      --surface: #1f1e1b;
+      --surface-2: #2a2825;
+      --text: #ece8e1;
+      --muted: #a8a196;
+      --border: #3a3733;
+      --accent: #7fb0ff;
+      --accent-soft: #1d2a3f;
+      --good: #6fd19a;
+      --good-soft: #17301f;
+      --bad: #ff8a80;
+      --bad-soft: #3a1c1a;
+      --warn: #f0c060;
+      --warn-soft: #3a2e14;
+      --code-bg: #262421;
+      --code-text: #ece8e1;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #161513;
+    --surface: #1f1e1b;
+    --surface-2: #2a2825;
+    --text: #ece8e1;
+    --muted: #a8a196;
+    --border: #3a3733;
+    --accent: #7fb0ff;
+    --accent-soft: #1d2a3f;
+    --good: #6fd19a;
+    --good-soft: #17301f;
+    --bad: #ff8a80;
+    --bad-soft: #3a1c1a;
+    --warn: #f0c060;
+    --warn-soft: #3a2e14;
+    --code-bg: #262421;
+    --code-text: #ece8e1;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 17px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  .wrap { max-width: 820px; margin: 0 auto; padding: 32px 16px 80px; }
+
+  header h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 8px; }
+  header p { color: var(--muted); margin: 0 0 20px; }
+  .theme-btn {
+    float: right; background: var(--surface); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px;
+    font: inherit; font-size: 0.85rem; cursor: pointer;
+  }
+
+  nav.toc {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 16px 20px; margin: 24px 0 8px;
+  }
+  nav.toc strong { display: block; margin-bottom: 6px; }
+  nav.toc ol { margin: 0; padding-left: 22px; columns: 2; column-gap: 32px; }
+  @media (max-width: 560px) { nav.toc ol { columns: 1; } }
+  nav.toc a { color: var(--accent); text-decoration: none; }
+  nav.toc a:hover { text-decoration: underline; }
+
+  section {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 24px; margin-top: 24px;
+  }
+  @media (max-width: 560px) { section { padding: 18px 16px; } }
+  section h2 { margin: 0 0 4px; font-size: 1.45rem; line-height: 1.3; }
+  .step-num {
+    display: inline-block; min-width: 30px; height: 30px; line-height: 30px;
+    text-align: center; border-radius: 50%; background: var(--accent-soft);
+    color: var(--accent); font-weight: 700; font-size: 0.95rem; margin-right: 8px;
+  }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  h3 { font-size: 1.1rem; margin: 22px 0 6px; }
+
+  code {
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+    font-size: 0.9em; background: var(--code-bg); color: var(--code-text);
+    padding: 1px 6px; border-radius: 5px;
+  }
+  .code {
+    position: relative; margin: 12px 0;
+  }
+  .code pre {
+    margin: 0; background: var(--code-bg); color: var(--code-text);
+    border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 16px; overflow-x: auto;
+    font: 0.88rem/1.55 ui-monospace, "Cascadia Code", Consolas, monospace;
+  }
+  .code pre code { background: none; padding: 0; font-size: inherit; }
+  .copy {
+    position: absolute; top: 8px; right: 8px; font: inherit; font-size: 0.75rem;
+    background: var(--surface); color: var(--muted); border: 1px solid var(--border);
+    border-radius: 6px; padding: 2px 8px; cursor: pointer;
+  }
+  .copy:hover { color: var(--text); }
+
+  .callout {
+    border-radius: 10px; padding: 12px 16px; margin: 14px 0;
+    border-left: 4px solid var(--accent); background: var(--accent-soft);
+  }
+  .callout.good { border-color: var(--good); background: var(--good-soft); }
+  .callout.bad  { border-color: var(--bad);  background: var(--bad-soft); }
+  .callout.warn { border-color: var(--warn); background: var(--warn-soft); }
+  .callout p { margin: 0; }
+  .callout p + p { margin-top: 8px; }
+
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 0.95rem; }
+  .table-wrap { overflow-x: auto; }
+  th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+  th { background: var(--surface-2); font-weight: 600; }
+  td:first-child { white-space: nowrap; }
+
+  .flag-list { list-style: none; padding: 0; margin: 12px 0; }
+  .flag-list li {
+    display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px dashed var(--border);
+  }
+  .flag-list li:last-child { border-bottom: none; }
+  .flag-list code { flex: 0 0 auto; align-self: flex-start; }
+
+  .analogy {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 14px 0;
+  }
+  @media (max-width: 560px) { .analogy { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--surface-2); border-radius: 10px; padding: 14px 16px;
+  }
+  .card b { display: block; margin-bottom: 4px; }
+
+  .flow {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 16px 0;
+  }
+  .flow .box {
+    background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 10px 14px; text-align: center; flex: 1 1 140px;
+  }
+  .flow .box small { display: block; color: var(--muted); }
+  .flow .arrow { color: var(--muted); font-size: 1.3rem; }
+
+  svg.diagram { width: 100%; height: auto; display: block; margin: 12px 0; }
+  svg.diagram text { font-family: system-ui, sans-serif; fill: var(--text); }
+  svg.diagram .muted { fill: var(--muted); }
+
+  details {
+    background: var(--surface-2); border-radius: 10px; padding: 12px 16px; margin: 10px 0;
+  }
+  details summary { cursor: pointer; font-weight: 600; }
+  details[open] summary { margin-bottom: 8px; }
+
+  .check { display: flex; gap: 10px; align-items: center; margin-top: 18px; color: var(--muted); font-size: 0.95rem; }
+  .check input { width: 18px; height: 18px; accent-color: var(--good); }
+  .progress { margin: 0 0 8px; color: var(--muted); font-size: 0.95rem; }
+  .bar { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; margin-top: 6px; }
+  .bar span { display: block; height: 100%; width: 0; background: var(--good); transition: width .3s; }
+
+  footer { color: var(--muted); text-align: center; margin-top: 40px; font-size: 0.9rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <button class="theme-btn" id="themeBtn" type="button">Toggle theme</button>
+  <h1>Docker Deployment Basics</h1>
+  <p>A beginner's guide to packaging an app and running it with Docker, using the <code>Docker_Rag</code> project as the example. No experience needed.</p>
+  <div class="progress" id="progress">Progress: 0 of 0 sections done
+    <div class="bar"><span id="bar"></span></div>
+  </div>
+</header>
+
+<nav class="toc">
+  <strong>What you'll learn</strong>
+  <ol>
+    <li><a href="#s1">What is Docker?</a></li>
+    <li><a href="#s2">The 6 words you need</a></li>
+    <li><a href="#s3">Our project at a glance</a></li>
+    <li><a href="#s4">The Dockerfile, line by line</a></li>
+    <li><a href="#s5">Step 1: Build the image</a></li>
+    <li><a href="#s6">Step 2: Run the container</a></li>
+    <li><a href="#s7">The localhost trap</a></li>
+    <li><a href="#s8">Reading the logs</a></li>
+    <li><a href="#s9">Making changes</a></li>
+    <li><a href="#s10">Everyday commands</a></li>
+    <li><a href="#s11">Common errors and fixes</a></li>
+    <li><a href="#s12">Test yourself</a></li>
+  </ol>
+</nav>
+
+<!-- 1 -->
+<section id="s1">
+  <h2><span class="step-num">1</span>What is Docker?</h2>
+  <p class="sub">The problem it solves, in plain words.</p>
+
+  <p>You write an app on your computer and it works. You send it to a friend and it breaks: they have a different Python version, a missing library, or a different operating system. This is the famous <b>"but it works on my machine!"</b> problem.</p>
+
+  <p><b>Docker solves this by packing your app together with everything it needs</b> (the right Python, the right libraries, your code and files) into one sealed box. That box runs the same way on any computer that has Docker.</p>
+
+  <div class="analogy">
+    <div class="card"><b>📦 Think of a lunchbox</b>You pack the food, the fork and the napkin together. Wherever you open it, everything you need is already inside.</div>
+    <div class="card"><b>🚢 Or a shipping container</b>Ships and trucks don't care what's inside a container. They just move the standard box. Docker does the same for software.</div>
+  </div>
+
+  <div class="callout">
+    <p><b>Deployment</b> just means "getting your app running somewhere so people can use it". Docker makes deployment easier because the box you tested is the exact box you ship.</p>
+  </div>
+  <label class="check"><input type="checkbox" data-sec="s1"> I understand this section</label>
+</section>
+
+<!-- 2 -->
+<section id="s2">
+  <h2><span class="step-num">2</span>The 6 words you need</h2>
+  <p class="sub">Learn these and the rest of Docker gets much easier.</p>
+
+  <div class="table-wrap"><table>
+    <tr><th>Word</th><th>Simple meaning</th><th>Cooking analogy</th></tr>
+    <tr><td><b>Dockerfile</b></td><td>A text file with step-by-step instructions for building your box.</td><td>The recipe</td></tr>
+    <tr><td><b>Image</b></td><td>The finished, frozen package made from the Dockerfile. It doesn't run by itself.</td><td>A frozen meal in the freezer</td></tr>
+    <tr><td><b>Container</b></td><td>A running copy of an image. You can start many containers from one image.</td><td>The meal heated up and on the plate</td></tr>
+    <tr><td><b>Build</b></td><td>Turning a Dockerfile into an image.</td><td>Cooking and freezing the meal</td></tr>
+    <tr><td><b>Run</b></td><td>Starting a container from an image.</td><td>Heating the meal up to eat</td></tr>
+    <tr><td><b>Host</b></td><td>Your real computer, the one that runs Docker.</td><td>Your kitchen</td></tr>
+  </table></div>
+
+  <div class="flow">
+    <div class="box">Dockerfile<small>recipe</small></div>
+    <div class="arrow">→ build →</div>
+    <div class="box">Image<small>frozen package</small></div>
+    <div class="arrow">→ run →</div>
+    <div class="box">Container<small>running app</small></div>
+  </div>
+  <label class="check"><input type="checkbox" data-sec="s2"> I understand this section</label>
+</section>
+
+<!-- 3 -->
+<section id="s3">
+  <h2><span class="step-num">3</span>Our project at a glance</h2>
+  <p class="sub">What's inside the <code>Docker_Rag</code> folder and what each file does.</p>
+
+  <div class="table-wrap"><table>
+    <tr><th>File</th><th>What it does</th></tr>
+    <tr><td><code>profile.txt</code></td><td>The text the app knows about (your "knowledge").</td></tr>
+    <tr><td><code>embed.py</code></td><td>Reads <code>profile.txt</code>, splits it into chunks and saves them in a small database (ChromaDB) so they can be searched.</td></tr>
+    <tr><td><code>app.py</code></td><td>A small web API. When you ask a question, it finds the matching chunks and asks an AI model to answer.</td></tr>
+    <tr><td><code>Dockerfile</code></td><td>The recipe that packs all of the above into a Docker image.</td></tr>
+  </table></div>
+
+  <div class="callout warn">
+    <p><b>Important:</b> The AI models run in <b>Ollama</b>, which is installed on your PC, <b>not</b> inside the container. The container has to reach out to your PC to use it. Keep this in mind for <a href="#s7">section 7</a>.</p>
+  </div>
+  <label class="check"><input type="checkbox" data-sec="s3"> I understand this section</label>
+</section>
+
+<!-- 4 -->
+<section id="s4">
+  <h2><span class="step-num">4</span>The Dockerfile, line by line</h2>
+  <p class="sub">The recipe, explained one instruction at a time.</p>
+
+  <div class="code"><pre><code>FROM python:3.11-slim
+WORKDIR /app
+RUN apt-get update &amp;&amp; apt-get install -y curl &amp;&amp; rm -rf /var/lib/apt/lists/*
+RUN pip install --no-cache-dir fastapi uvicorn chromadb ollama
+COPY app.py embed.py profile.txt ./
+EXPOSE 8000
+CMD ["sh", "-c", "python embed.py &amp;&amp; uvicorn app:app --host 0.0.0.0 --port 8000"]</code></pre></div>
+
+  <h3>FROM python:3.11-slim</h3>
+  <p><b>Start from a ready-made base.</b> This downloads a small Linux system that already has Python 3.11 installed. "slim" means a smaller version without extras. You never start from nothing.</p>
+
+  <h3>WORKDIR /app</h3>
+  <p><b>Make a folder called <code>/app</code> inside the box and go into it.</b> Every command after this happens inside <code>/app</code>. It's like running <code>cd /app</code>.</p>
+
+  <h3>RUN apt-get update &amp;&amp; apt-get install -y curl ...</h3>
+  <p><b>Install a Linux tool called <code>curl</code></b> (used for testing web addresses). <code>RUN</code> means "run this command while building". The <code>rm -rf ...</code> part deletes leftover download files to keep the image small. Your app doesn't actually need curl, it's just handy for debugging.</p>
+
+  <h3>RUN pip install --no-cache-dir fastapi uvicorn chromadb ollama</h3>
+  <p><b>Install the Python libraries the app needs.</b> <code>--no-cache-dir</code> skips saving download copies, again to keep the image small.</p>
+
+  <h3>COPY app.py embed.py profile.txt ./</h3>
+  <p><b>Copy your files from your PC into the box</b>, into the current folder (<code>./</code>, which is <code>/app</code>). Only these three files go in. Other files in the folder stay out.</p>
+
+  <h3>EXPOSE 8000</h3>
+  <p><b>A note that says "this app listens on port 8000".</b> It's only a label for humans. It does <b>not</b> open the port by itself. You open it with <code>-p</code> when you run the container (see <a href="#s6">section 6</a>).</p>
+
+  <h3>CMD [...]</h3>
+  <p><b>What to do when the container starts.</b> It runs two things in order:</p>
+  <ol>
+    <li><code>python embed.py</code> builds the knowledge database.</li>
+    <li><code>uvicorn app:app --host 0.0.0.0 --port 8000</code> starts the web API.</li>
+  </ol>
+  <p>The <code>&amp;&amp;</code> between them means <b>"only do the second thing if the first one worked"</b>. So if <code>embed.py</code> crashes, the API never starts and the container stops.</p>
+  <p><code>--host 0.0.0.0</code> means "accept visitors from outside the container". Without it, the API would only talk to itself and your browser couldn't reach it.</p>
+
+  <div class="callout good">
+    <p><b>Smart ordering:</b> Docker saves (caches) each step. The slow <code>pip install</code> comes <i>before</i> <code>COPY</code>, so when you only change your code, Docker reuses the saved install step and rebuilds much faster.</p>
+  </div>
+  <label class="check"><input type="checkbox" data-sec="s4"> I understand this section</label>
+</section>
+
+<!-- 5 -->
+<section id="s5">
+  <h2><span class="step-num">5</span>Step 1: Build the image</h2>
+  <p class="sub">Turn the recipe into a package.</p>
+
+  <p>Open a terminal <b>inside the <code>Docker_Rag</code> folder</b> (the folder with the Dockerfile) and run:</p>
+  <div class="code"><pre><code>docker build -t rag-app .</code></pre></div>
+
+  <ul class="flag-list">
+    <li><code>docker build</code><span>Build an image from a Dockerfile.</span></li>
+    <li><code>-t rag-app</code><span>Give the image a name ("tag"), so you can refer to it later. Without it, you'd have to use a long random ID.</span></li>
+    <li><code>.</code><span>The dot means "this folder". Docker looks here for the Dockerfile and the files to copy. <b>Don't forget the dot!</b></span></li>
+  </ul>
+
+  <p>To check that it worked, list your images:</p>
+  <div class="code"><pre><code>docker images</code></pre></div>
+  <p>You should see <code>rag-app</code> in the list.</p>
+
+  <div class="callout warn">
+    <p><b>Docker Desktop must be running</b> before any <code>docker</code> command works. If you see an error about <code>dockerDesktopLinuxEngine</code>, open Docker Desktop and wait until it says it's running.</p>
+  </div>
+  <label class="check"><input type="checkbox" data-sec="s5"> I understand this section</label>
+</section>
+
+<!-- 6 -->
+<section id="s6">
+  <h2><span class="step-num">6</span>Step 2: Run the container</h2>
+  <p class="sub">Start the app from the image.</p>
+
+  <p><b>Before you run it</b>, make sure Ollama is running on your PC and has the models:</p>
+  <div class="code"><pre><code>ollama pull nomic-embed-text
+ollama pull qwen2.5:0.5b</code></pre></div>
+
+  <p>Now run the container:</p>
+  <div class="code"><pre><code>docker run --rm -p 8000:8000 -e OLLAMA_URL=http://host.docker.internal:11434 rag-app</code></pre></div>
+
+  <ul class="flag-list">
+    <li><code>docker run</code><span>Start a new container from an image.</span></li>
+    <li><code>--rm</code><span>Delete the container automatically when it stops, so old stopped containers don't pile up.</span></li>
+    <li><code>-p 8000:8000</code><span><b>Open a door.</b> Format is <code>YOUR-PC-PORT:CONTAINER-PORT</code>. Traffic to port 8000 on your PC is passed to port 8000 in the container. Without this, your browser can't reach the app.</span></li>
+    <li><code>-e OLLAMA_URL=...</code><span><b>Set an environment variable</b> (a setting the code reads). Here it tells the app where to find Ollama. <code>host.docker.internal</code> is Docker's special name for "your PC".</span></li>
+    <li><code>rag-app</code><span>The name of the image to run (the one you built in step 1).</span></li>
+  </ul>
+
+  <p>Then open this in your browser to test it:</p>
+  <div class="code"><pre><code>http://localhost:8000/ask?question=What is my career goal?</code></pre></div>
+
+  <div class="callout">
+    <p><b>Ports explained:</b> A port is like a numbered door on a computer. One computer can run many apps, and each one listens at its own door number. The app inside the box listens at door 8000, and <code>-p</code> connects your PC's door 8000 to it.</p>
+  </div>
+
+  <p>To stop the app, press <code>Ctrl + C</code> in the terminal.</p>
+  <label class="check"><input type="checkbox" data-sec="s6"> I understand this section</label>
+</section>
+
+<!-- 7 -->
+<section id="s7">
+  <h2><span class="step-num">7</span>The localhost trap</h2>
+  <p class="sub">The exact bug this project hit, and the most common beginner mistake.</p>
+
+  <p>The code has this line:</p>
+  <div class="code"><pre><code>OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434")</code></pre></div>
+  <p>This means: "use the <code>OLLAMA_URL</code> setting if it was given, otherwise use <code>localhost:11434</code>".</p>
+
+  <p><b><code>localhost</code> always means "this same machine".</b> On your PC, that's your PC, where Ollama lives, so it works. But <b>inside a container, <code>localhost</code> means the container itself</b>, and there is no Ollama in there.</p>
+
+  <svg class="diagram" viewBox="0 0 640 300" role="img" aria-label="Diagram: inside the container, localhost points back to the container and fails, while host.docker.internal reaches Ollama on your PC">
+    <rect x="10" y="10" width="620" height="280" rx="14" fill="var(--surface-2)" stroke="var(--border)" stroke-width="2"/>
+    <text x="30" y="40" font-size="17" font-weight="700">Your PC (the host)</text>
+
+    <rect x="40" y="70" width="270" height="190" rx="12" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="2"/>
+    <text x="60" y="98" font-size="15" font-weight="700">Container (rag-app)</text>
+    <rect x="80" y="125" width="170" height="44" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+    <text x="165" y="152" font-size="14" text-anchor="middle">app.py / embed.py</text>
+
+    <path d="M 120 169 C 100 230, 220 230, 205 172" fill="none" stroke="var(--bad)" stroke-width="2.5" stroke-dasharray="6 5"/>
+    <text x="165" y="245" font-size="13" text-anchor="middle" fill="var(--bad)" style="fill:var(--bad)">✗ localhost → itself</text>
+
+    <rect x="410" y="120" width="190" height="60" rx="10" fill="var(--good-soft)" stroke="var(--good)" stroke-width="2"/>
+    <text x="505" y="146" font-size="15" text-anchor="middle" font-weight="700">Ollama</text>
+    <text x="505" y="166" font-size="13" text-anchor="middle" class="muted">port 11434</text>
+
+    <line x1="250" y1="147" x2="402" y2="147" stroke="var(--good)" stroke-width="2.5"/>
+    <polygon points="402,141 412,147 402,153" fill="var(--good)"/>
+    <text x="330" y="132" font-size="12" text-anchor="middle" fill="var(--good)" style="fill:var(--good)">✓ host.docker.internal</text>
+  </svg>
+
+  <div class="callout bad">
+    <p><b>What went wrong:</b> <code>embed.py</code> tried to reach Ollama at <code>localhost</code>, found nothing inside the container, and crashed with "connection refused". Because of the <code>&amp;&amp;</code> in <code>CMD</code>, the API never started either.</p>
+  </div>
+  <div class="callout good">
+    <p><b>The fix:</b> Tell the container to use <code>host.docker.internal</code> instead, with <code>-e OLLAMA_URL=http://host.docker.internal:11434</code>.</p>
+    <p>Or put it in the Dockerfile so you never have to type it: add <code>ENV OLLAMA_URL=http://host.docker.internal:11434</code> before the <code>CMD</code> line.</p>
+  </div>
+  <label class="check"><input type="checkbox" data-sec="s7"> I understand this section</label>
+</section>
+
+<!-- 8 -->
+<section id="s8">
+  <h2><span class="step-num">8</span>Reading the logs</h2>
+  <p class="sub">How to tell from the terminal output whether everything worked.</p>
+
+  <p>This is what a successful run looks like:</p>
+  <div class="code"><pre><code>Loaded 4 chunks from profile.txt
+Added 4 chunks to the 'personal_profile' collection.
+Knowledge base built successfully!
+INFO:     Started server process [47]
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     172.17.0.1:45102 - "GET /ask?question=What%20is%20my%20career%20goal? HTTP/1.1" 200 OK
+INFO:     172.17.0.1:45102 - "GET /favicon.ico HTTP/1.1" 404 Not Found</code></pre></div>
+
+  <div class="table-wrap"><table>
+    <tr><th>Line</th><th>What it means</th></tr>
+    <tr><td>Loaded / Added 4 chunks</td><td><code>embed.py</code> worked and reached Ollama. ✅</td></tr>
+    <tr><td>Uvicorn running on ...:8000</td><td>The web API started and is waiting for visitors. ✅</td></tr>
+    <tr><td>GET /ask ... 200 OK</td><td>Someone asked a question and got an answer. <b>200 = success.</b> ✅</td></tr>
+    <tr><td>GET /favicon.ico 404</td><td>The browser asked for a tab icon that doesn't exist. <b>Harmless</b>, ignore it.</td></tr>
+  </table></div>
+
+  <div class="callout">
+    <p><b>HTTP status codes to know:</b> <code>200</code> = OK, <code>404</code> = not found, <code>422</code> = you sent the wrong input (for example, forgot <code>?question=</code>), <code>500</code> = the app crashed while answering (check the logs right above it).</p>
+  </div>
+  <label class="check"><input type="checkbox" data-sec="s8"> I understand this section</label>
+</section>
+
+<!-- 9 -->
+<section id="s9">
+  <h2><span class="step-num">9</span>Making changes</h2>
+  <p class="sub">The golden rule of Docker.</p>
+
+  <div class="callout warn">
+    <p><b>An image is a frozen snapshot.</b> If you edit <code>app.py</code> or <code>profile.txt</code> on your PC, the image does <b>not</b> change. You must <b>rebuild</b> to put the new files in.</p>
+  </div>
+
+  <p>The loop is always the same:</p>
+  <div class="flow">
+    <div class="box">1. Edit files</div>
+    <div class="arrow">→</div>
+    <div class="box">2. Rebuild<small>docker build</small></div>
+    <div class="arrow">→</div>
+    <div class="box">3. Run again<small>docker run</small></div>
+  </div>
+  <div class="code"><pre><code>docker build -t rag-app .
+docker run --rm -p 8000:8000 -e OLLAMA_URL=http://host.docker.internal:11434 rag-app</code></pre></div>
+  <label class="check"><input type="checkbox" data-sec="s9"> I understand this section</label>
+</section>
+
+<!-- 10 -->
+<section id="s10">
+  <h2><span class="step-num">10</span>Everyday commands</h2>
+  <p class="sub">Your cheat sheet.</p>
+
+  <div class="table-wrap"><table>
+    <tr><th>Command</th><th>What it does</th></tr>
+    <tr><td><code>docker images</code></td><td>List the images you've built or downloaded.</td></tr>
+    <tr><td><code>docker ps</code></td><td>List containers that are <b>running now</b>.</td></tr>
+    <tr><td><code>docker ps -a</code></td><td>List <b>all</b> containers, including stopped ones.</td></tr>
+    <tr><td><code>docker run -d --name rag -p 8000:8000 ... rag-app</code></td><td>Run in the background (<code>-d</code> = detached) with a name, so your terminal stays free.</td></tr>
+    <tr><td><code>docker logs rag</code></td><td>See the output of a background container. Add <code>-f</code> to keep watching.</td></tr>
+    <tr><td><code>docker stop rag</code></td><td>Stop a running container.</td></tr>
+    <tr><td><code>docker rm rag</code></td><td>Delete a stopped container.</td></tr>
+    <tr><td><code>docker rmi rag-app</code></td><td>Delete an image.</td></tr>
+    <tr><td><code>docker exec -it rag sh</code></td><td>Open a terminal <b>inside</b> a running container to look around. Type <code>exit</code> to leave.</td></tr>
+  </table></div>
+
+  <p>A full background run looks like this:</p>
+  <div class="code"><pre><code>docker run -d --name rag -p 8000:8000 -e OLLAMA_URL=http://host.docker.internal:11434 rag-app
+docker logs -f rag      # watch the output (Ctrl+C stops watching, not the app)
+docker stop rag         # stop the app
+docker rm rag           # clean up</code></pre></div>
+  <label class="check"><input type="checkbox" data-sec="s10"> I understand this section</label>
+</section>
+
+<!-- 11 -->
+<section id="s11">
+  <h2><span class="step-num">11</span>Common errors and fixes</h2>
+  <p class="sub">When something breaks, find your error here.</p>
+
+  <details>
+    <summary>failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine</summary>
+    <p><b>Cause:</b> Docker Desktop isn't running.<br><b>Fix:</b> Open Docker Desktop, wait until it's ready, then try again.</p>
+  </details>
+  <details>
+    <summary>Connection refused / Failed to connect (when embed.py runs)</summary>
+    <p><b>Cause:</b> The container can't reach Ollama. Either Ollama isn't running on your PC, or you forgot the <code>-e OLLAMA_URL=http://host.docker.internal:11434</code> part (<a href="#s7">the localhost trap</a>).<br><b>Fix:</b> Start Ollama, and include the <code>-e</code> flag.</p>
+  </details>
+  <details>
+    <summary>model "nomic-embed-text" not found</summary>
+    <p><b>Cause:</b> Ollama is running but the model isn't downloaded.<br><b>Fix:</b> Run <code>ollama pull nomic-embed-text</code> and <code>ollama pull qwen2.5:0.5b</code> on your PC.</p>
+  </details>
+  <details>
+    <summary>Bind for 0.0.0.0:8000 failed: port is already allocated</summary>
+    <p><b>Cause:</b> Something else (often an old container) is already using port 8000.<br><b>Fix:</b> Run <code>docker ps</code>, then <code>docker stop &lt;name&gt;</code>. Or use another PC port: <code>-p 8001:8000</code> and visit <code>localhost:8001</code>.</p>
+  </details>
+  <details>
+    <summary>The container runs, but the browser says "can't reach this page"</summary>
+    <p><b>Cause:</b> You forgot <code>-p 8000:8000</code>, so no door was opened.<br><b>Fix:</b> Stop it and run again with <code>-p 8000:8000</code>.</p>
+  </details>
+  <details>
+    <summary>I changed my code but nothing changed</summary>
+    <p><b>Cause:</b> You didn't rebuild the image.<br><b>Fix:</b> Run <code>docker build -t rag-app .</code> again, then run the container again.</p>
+  </details>
+  <details>
+    <summary>"docker build" requires exactly 1 argument</summary>
+    <p><b>Cause:</b> You forgot the <code>.</code> at the end.<br><b>Fix:</b> <code>docker build -t rag-app .</code></p>
+  </details>
+  <details>
+    <summary>failed to read dockerfile: open Dockerfile: no such file or directory</summary>
+    <p><b>Cause:</b> Your terminal isn't in the folder that has the Dockerfile.<br><b>Fix:</b> <code>cd</code> into the <code>Docker_Rag</code> folder first.</p>
+  </details>
+  <label class="check"><input type="checkbox" data-sec="s11"> I understand this section</label>
+</section>
+
+<!-- 12 -->
+<section id="s12">
+  <h2><span class="step-num">12</span>Test yourself</h2>
+  <p class="sub">Try to answer before you click.</p>
+
+  <details>
+    <summary>1. What's the difference between an image and a container?</summary>
+    <p>An image is the frozen package (the recipe already cooked and frozen). A container is a running copy of that image. One image can start many containers.</p>
+  </details>
+  <details>
+    <summary>2. What does the dot in <code>docker build -t rag-app .</code> mean?</summary>
+    <p>"Use this current folder." Docker looks there for the Dockerfile and the files to copy.</p>
+  </details>
+  <details>
+    <summary>3. Does <code>EXPOSE 8000</code> let your browser reach the app?</summary>
+    <p>No. It's only a label. You need <code>-p 8000:8000</code> on <code>docker run</code> to actually open the door.</p>
+  </details>
+  <details>
+    <summary>4. Why did <code>localhost:11434</code> fail inside the container?</summary>
+    <p>Inside a container, <code>localhost</code> means the container itself, and Ollama isn't in there. Use <code>host.docker.internal</code> to reach your PC.</p>
+  </details>
+  <details>
+    <summary>5. You edited <code>profile.txt</code>. What do you need to do?</summary>
+    <p>Rebuild the image (<code>docker build -t rag-app .</code>), then run a new container. The old image still has the old file.</p>
+  </details>
+  <details>
+    <summary>6. In <code>-p 8001:8000</code>, which number is your PC and which is the container?</summary>
+    <p>Left is your PC (8001), right is the container (8000). You'd visit <code>localhost:8001</code> in your browser.</p>
+  </details>
+  <details>
+    <summary>7. What does <code>&amp;&amp;</code> do in the <code>CMD</code> line?</summary>
+    <p>It runs the second command only if the first one succeeded. If <code>embed.py</code> fails, the API never starts.</p>
+  </details>
+  <label class="check"><input type="checkbox" data-sec="s12"> I understand this section</label>
+</section>
+
+<footer>Docker Deployment Basics · built around the Docker_Rag project</footer>
+</div>
+
+<script>
+  // Theme toggle
+  (function () {
+    var root = document.documentElement;
+    var saved = null;
+    try { saved = localStorage.getItem("theme"); } catch (e) {}
+    if (saved) root.setAttribute("data-theme", saved);
+    document.getElementById("themeBtn").addEventListener("click", function () {
+      var current = root.getAttribute("data-theme");
+      if (!current) {
+        current = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      }
+      var next = current === "dark" ? "light" : "dark";
+      root.setAttribute("data-theme", next);
+      try { localStorage.setItem("theme", next); } catch (e) {}
+    });
+  })();
+
+  // Copy buttons on code blocks
+  document.querySelectorAll(".code").forEach(function (block) {
+    var btn = document.createElement("button");
+    btn.className = "copy";
+    btn.type = "button";
+    btn.textContent = "Copy";
+    btn.addEventListener("click", function () {
+      var text = block.querySelector("pre").innerText;
+      var done = function () {
+        btn.textContent = "Copied!";
+        setTimeout(function () { btn.textContent = "Copy"; }, 1500);
+      };
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(text).then(done, function () { btn.textContent = "Select & copy"; });
+      } else {
+        btn.textContent = "Select & copy";
+      }
+    });
+    block.appendChild(btn);
+  });
+
+  // Study progress checkboxes
+  (function () {
+    var boxes = document.querySelectorAll("input[data-sec]");
+    var state = {};
+    try { state = JSON.parse(localStorage.getItem("dockerStudyProgress") || "{}"); } catch (e) { state = {}; }
+    function update() {
+      var done = 0;
+      boxes.forEach(function (b) { if (b.checked) done++; });
+      document.getElementById("progress").firstChild.textContent =
+        "Progress: " + done + " of " + boxes.length + " sections done";
+      document.getElementById("bar").style.width = (done / boxes.length * 100) + "%";
+    }
+    boxes.forEach(function (b) {
+      b.checked = !!state[b.dataset.sec];
+      b.addEventListener("change", function () {
+        state[b.dataset.sec] = b.checked;
+        try { localStorage.setItem("dockerStudyProgress", JSON.stringify(state)); } catch (e) {}
+        update();
+      });
+    });
+    update();
+  })();
+</script>
+</body>
+</html>

@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kubernetes Deployment Basics</title>
+<meta name="claude:search" content="A beginner-to-expert study guide for running a containerized RAG API on a local Kubernetes cluster with minikube. It explains pods, deployments, services and kubectl line by line, walks through a real debugging session, and includes a searchable kubectl and minikube command reference (view, apply, run, update, delete), error fixes and a self-test quiz. Sequel to a Docker basics guide.">
+<style>
+/*
+  VOICE: friendly teacher, plain words, one idea at a time
+  IDEA: the sequel to the Docker Deployment Basics guide, same notebook look
+  PICTURE: request-path diagram from API client to pod to Ollama
+  COLOUR and TYPE: matches the Docker guide (warm paper, blue accent, system fonts)
+  LAYOUT: numbered section cards, progress bar, quizzes as collapsibles
+*/
+  :root {
+    --bg: #faf8f4; --surface: #ffffff; --surface-2: #f1eee8; --text: #1f1d1a; --muted: #5f5a52;
+    --border: #e2ddd3; --accent: #1d63c9; --accent-soft: #e5eefb; --good: #1f7a45; --good-soft: #e3f3e9;
+    --bad: #b3261e; --bad-soft: #fbe7e5; --warn: #8a5a00; --warn-soft: #fbf0d9; --code-bg: #f4f1ec; --code-text: #2a2722;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #161513; --surface: #1f1e1b; --surface-2: #2a2825; --text: #ece8e1; --muted: #a8a196;
+      --border: #3a3733; --accent: #7fb0ff; --accent-soft: #1d2a3f; --good: #6fd19a; --good-soft: #17301f;
+      --bad: #ff8a80; --bad-soft: #3a1c1a; --warn: #f0c060; --warn-soft: #3a2e14; --code-bg: #262421; --code-text: #ece8e1;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #161513; --surface: #1f1e1b; --surface-2: #2a2825; --text: #ece8e1; --muted: #a8a196;
+    --border: #3a3733; --accent: #7fb0ff; --accent-soft: #1d2a3f; --good: #6fd19a; --good-soft: #17301f;
+    --bad: #ff8a80; --bad-soft: #3a1c1a; --warn: #f0c060; --warn-soft: #3a2e14; --code-bg: #262421; --code-text: #ece8e1;
+  }
+  * { box-sizing: border-box; min-width: 0; }
+  html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-x: clip; }
+  .wrap { max-width: 840px; margin: 0 auto; padding: 32px 16px 80px; }
+  header h1 { font-size: clamp(1.7rem, 4vw, 2.2rem); line-height: 1.15; margin: 0 0 8px; text-wrap: balance; }
+  header p { color: var(--muted); margin: 0 0 20px; }
+  nav.toc { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 20px; margin: 24px 0 8px; }
+  nav.toc strong { display: block; margin-bottom: 6px; }
+  nav.toc ol { margin: 0; padding-left: 24px; columns: 2; column-gap: 32px; }
+  @media (max-width: 560px) { nav.toc ol { columns: 1; } }
+  nav.toc a { color: var(--accent); text-decoration: none; }
+  nav.toc a:hover { text-decoration: underline; }
+  .part { margin: 40px 0 0; font-size: 0.95rem; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+  section { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 24px; margin-top: 20px; }
+  @media (max-width: 560px) { section { padding: 18px 16px; } }
+  section h2 { margin: 0 0 4px; font-size: 1.4rem; line-height: 1.3; }
+  .step-num { display: inline-block; min-width: 30px; height: 30px; line-height: 30px; text-align: center; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 0.95rem; margin-right: 8px; }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  h3 { font-size: 1.08rem; margin: 22px 0 6px; }
+  code { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 0.88em; background: var(--code-bg); color: var(--code-text); padding: 1px 6px; border-radius: 5px; overflow-wrap: anywhere; }
+  .code { position: relative; margin: 12px 0; }
+  .code pre { margin: 0; background: var(--code-bg); color: var(--code-text); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; overflow-x: auto; font: 0.86rem/1.55 ui-monospace, "Cascadia Code", Consolas, monospace; }
+  .code pre code { background: none; padding: 0; font-size: inherit; overflow-wrap: normal; }
+  .code .cm { color: var(--muted); }
+  .copy { position: absolute; top: 8px; right: 8px; font: inherit; font-size: 0.75rem; background: var(--surface); color: var(--muted); border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  .copy:hover, .copy:focus-visible { color: var(--text); }
+  .callout { border-radius: 10px; padding: 12px 16px; margin: 14px 0; border-left: 4px solid var(--accent); background: var(--accent-soft); }
+  .callout.good { border-color: var(--good); background: var(--good-soft); }
+  .callout.bad { border-color: var(--bad); background: var(--bad-soft); }
+  .callout.warn { border-color: var(--warn); background: var(--warn-soft); }
+  .callout p { margin: 0; } .callout p + p { margin-top: 8px; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 0.93rem; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--border); }
+  th { background: var(--surface-2); font-weight: 600; }
+  .flag-list { list-style: none; padding: 0; margin: 12px 0; }
+  .flag-list li { display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px dashed var(--border); }
+  .flag-list li:last-child { border-bottom: none; }
+  .flag-list code { flex: 0 0 auto; align-self: flex-start; }
+  @media (max-width: 560px) { .flag-list li { flex-direction: column; gap: 4px; } }
+  .analogy { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 12px; margin: 14px 0; }
+  @media (max-width: 560px) { .analogy { grid-template-columns: minmax(0,1fr); } }
+  .card { background: var(--surface-2); border-radius: 10px; padding: 14px 16px; }
+  .card b { display: block; margin-bottom: 4px; }
+  .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 16px 0; }
+  .flow .box { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; text-align: center; flex: 1 1 130px; }
+  .flow .box small { display: block; color: var(--muted); }
+  .flow .arrow { color: var(--muted); font-size: 1.2rem; }
+  svg.diagram { width: 100%; height: auto; display: block; margin: 12px 0; }
+  svg.diagram text { font-family: system-ui, sans-serif; fill: var(--text); }
+  svg.diagram .muted { fill: var(--muted); }
+  details { background: var(--surface-2); border-radius: 10px; padding: 12px 16px; margin: 10px 0; }
+  details summary { cursor: pointer; font-weight: 600; }
+  details[open] summary { margin-bottom: 8px; }
+  details p { margin: 6px 0 0; }
+  .check { display: flex; gap: 10px; align-items: center; margin-top: 18px; color: var(--muted); font-size: 0.95rem; cursor: pointer; }
+  .check input { width: 20px; height: 20px; accent-color: var(--good); }
+  .progress { margin: 0 0 8px; color: var(--muted); font-size: 0.95rem; }
+  .bar { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; margin-top: 6px; }
+  .bar span { display: block; height: 100%; width: 0; background: var(--good); transition: width .3s; }
+  .timeline { list-style: none; padding: 0; margin: 14px 0; border-left: 3px solid var(--border); }
+  .timeline li { position: relative; padding: 0 0 16px 20px; }
+  .timeline li::before { content: ""; position: absolute; left: -8px; top: 7px; width: 13px; height: 13px; border-radius: 50%; background: var(--accent); }
+  .timeline li.bad::before { background: var(--bad); } .timeline li.good::before { background: var(--good); }
+  [hidden] { display: none !important; }
+  .grp h3 { margin-top: 26px; }
+  .grp .gnote { color: var(--muted); font-size: 0.93rem; margin: 0 0 4px; }
+  .cmdt td:first-child { width: 48%; }
+  .cmd { display: block; width: 100%; text-align: left; font: 0.84rem/1.5 ui-monospace, "Cascadia Code", Consolas, monospace; background: var(--code-bg); color: var(--code-text); border: 1px solid transparent; border-radius: 6px; padding: 6px 8px; cursor: pointer; overflow-wrap: anywhere; min-height: 36px; }
+  .cmd:hover, .cmd:focus-visible { border-color: var(--accent); outline: none; }
+  .cmd.ok { border-color: var(--good); }
+  .tag { display: inline-block; font-size: 0.75rem; font-weight: 600; padding: 0 7px; border-radius: 999px; margin-left: 6px; }
+  .tag.ro { background: var(--good-soft); color: var(--good); }
+  .tag.ch { background: var(--warn-soft); color: var(--warn); }
+  .tag.dg { background: var(--bad-soft); color: var(--bad); }
+  @media (max-width: 600px) { .cmdt tr { display: grid; } .cmdt td { border: 0; padding: 4px 0; } .cmdt td:first-child { width: auto; } .cmdt tr { border-bottom: 1px solid var(--border); padding: 8px 0; } .cmdt th { display: none; } }
+  footer { color: var(--muted); text-align: center; margin-top: 40px; font-size: 0.9rem; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>Kubernetes Deployment Basics</h1>
+  <p>Part 2 of your deployment notes. In Part 1 (<i>Docker Deployment Basics</i>) you packed the RAG app into a Docker image. Here you run that same image on <b>Kubernetes</b>, using <b>minikube</b> on your own PC. It starts from zero and builds up to expert habits, all using the <code>Docker_Rag</code> project and the real errors you fixed.</p>
+  <div class="progress" id="progress">Progress: 0 of 0 sections done
+    <div class="bar"><span id="bar"></span></div>
+  </div>
+</header>
+
+<nav class="toc">
+  <strong>What you'll learn</strong>
+  <ol>
+    <li><a href="#s1">Why Kubernetes?</a></li>
+    <li><a href="#s2">The 10 words you need</a></li>
+    <li><a href="#s3">The big picture</a></li>
+    <li><a href="#s4">Step 1: Start minikube</a></li>
+    <li><a href="#s5">Step 2: Put your image inside</a></li>
+    <li><a href="#s6">deployment.yaml, line by line</a></li>
+    <li><a href="#s7">service.yaml, line by line</a></li>
+    <li><a href="#s8">Step 3: Apply and watch</a></li>
+    <li><a href="#s9">Step 4: Call your app</a></li>
+    <li><a href="#s10">Case study: what broke and why</a></li>
+    <li><a href="#s11">The debugging method</a></li>
+    <li><a href="#s12">Making changes</a></li>
+    <li><a href="#s13">Expert level</a></li>
+    <li><a href="#s14">Command reference</a></li>
+    <li><a href="#s15">Common errors and fixes</a></li>
+    <li><a href="#s16">Test yourself</a></li>
+  </ol>
+</nav>
+
+<p class="part">Part A · Understand it</p>
+
+<!-- 1 -->
+<section id="s1">
+  <h2><span class="step-num">1</span>Why Kubernetes?</h2>
+  <p class="sub">Docker already runs your app. So why add more?</p>
+
+  <p>With Docker, <b>you</b> are the boss of every container. You type <code>docker run</code>. If the container crashes at 3 a.m., it stays dead until you wake up. If 1,000 users show up, you have to start more copies by hand and share the traffic out between them yourself.</p>
+
+  <p><b>Kubernetes (often written "K8s") is a manager for containers.</b> You don't tell it <i>what to do</i>. You tell it <i>what you want</i>, for example "always keep 1 copy of <code>rag-app</code> running, reachable on port 8000". Kubernetes then works non-stop to make that true. If a container dies, it starts a new one. If you ask for 3 copies, it runs 3 and shares the traffic between them.</p>
+
+  <div class="analogy">
+    <div class="card"><b>Docker = a cook</b>Makes one dish when you ask. If the dish falls on the floor, the cook does nothing until you ask again.</div>
+    <div class="card"><b>Kubernetes = a restaurant manager</b>You say "there must always be 3 plates of this on the counter". The manager watches the counter and tells cooks to make more whenever one goes missing.</div>
+  </div>
+
+  <div class="callout">
+    <p><b>The key idea: desired state.</b> You write down what you want in a YAML file. Kubernetes keeps comparing "what I want" with "what is running now" and fixes any difference. This loop is called <b>reconciliation</b>, and it's the heart of Kubernetes.</p>
+  </div>
+
+  <p><b>minikube</b> is a mini Kubernetes that runs on one PC, for learning. Real companies run Kubernetes across many servers (for example on AWS, Google Cloud or Azure), but the commands and YAML files are the same. What you learn here carries over directly.</p>
+  <label class="check"><input type="checkbox" data-sec="s1"> I understand this section</label>
+</section>
+
+<!-- 2 -->
+<section id="s2">
+  <h2><span class="step-num">2</span>The 10 words you need</h2>
+  <p class="sub">Learn these and every Kubernetes tutorial becomes readable.</p>
+
+  <div class="table-wrap"><table>
+    <tr><th>Word</th><th>Simple meaning</th><th>Restaurant analogy</th></tr>
+    <tr><td><b>Cluster</b></td><td>The whole Kubernetes system: the manager plus the machines it controls.</td><td>The whole restaurant</td></tr>
+    <tr><td><b>Node</b></td><td>One machine in the cluster that runs containers. minikube has exactly 1 node, called <code>minikube</code>.</td><td>One kitchen</td></tr>
+    <tr><td><b>Pod</b></td><td>The smallest thing Kubernetes runs. A wrapper around one (sometimes more) container, with its own internal IP address.</td><td>One plate with a dish on it</td></tr>
+    <tr><td><b>Deployment</b></td><td>A rule that says "keep N pods of this image running". It creates the pods and replaces them when they die.</td><td>The order "always 1 plate of rag-app"</td></tr>
+    <tr><td><b>ReplicaSet</b></td><td>A helper the Deployment creates to count pods. You rarely touch it. It's the reason pod names look like <code>rag-app-deployment-679644fcf8-mw76m</code>.</td><td>The assistant who counts plates</td></tr>
+    <tr><td><b>Service</b></td><td>A fixed address in front of your pods. Pods come and go with new IPs; the Service name and port stay the same.</td><td>The restaurant's phone number</td></tr>
+    <tr><td><b>Label / selector</b></td><td>A tag on a pod (<code>app: rag-api</code>) and a filter that finds pods by tag. This is how a Service finds its pods.</td><td>A name sticker on each plate</td></tr>
+    <tr><td><b>Manifest</b></td><td>A YAML file that describes what you want (your <code>deployment.yaml</code> and <code>service.yaml</code>).</td><td>The written order</td></tr>
+    <tr><td><b>kubectl</b></td><td>The command-line tool you use to talk to Kubernetes (say "cube-control"). Like the <code>docker</code> command, but for Kubernetes.</td><td>Talking to the manager</td></tr>
+    <tr><td><b>minikube</b></td><td>A tool that creates a 1-node cluster on your PC. On Windows it runs the node inside Docker.</td><td>A practice kitchen at home</td></tr>
+  </table></div>
+
+  <div class="flow">
+    <div class="box">Deployment<small>"keep 1 running"</small></div>
+    <div class="arrow">→ creates →</div>
+    <div class="box">ReplicaSet<small>counts pods</small></div>
+    <div class="arrow">→ creates →</div>
+    <div class="box">Pod<small>runs your container</small></div>
+    <div class="arrow">← found by ←</div>
+    <div class="box">Service<small>by label app: rag-api</small></div>
+  </div>
+  <label class="check"><input type="checkbox" data-sec="s2"> I understand this section</label>
+</section>
+
+<!-- 3 -->
+<section id="s3">
+  <h2><span class="step-num">3</span>The big picture</h2>
+  <p class="sub">Every hop your question takes, from your API client to the AI model and back.</p>
+
+  <svg class="diagram" viewBox="0 0 680 380" role="img" aria-label="Request path: the API client on your PC calls the minikube tunnel, which forwards to the Service inside the minikube node, which sends traffic to the pod. The pod calls Ollama on your PC.">
+    <rect x="6" y="6" width="668" height="368" rx="14" fill="var(--surface-2)" stroke="var(--border)" stroke-width="2"/>
+    <text x="24" y="34" font-size="16" font-weight="700">Your Windows PC</text>
+
+    <rect x="24" y="60" width="160" height="56" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+    <text x="104" y="84" font-size="14" font-weight="700" text-anchor="middle">API client</text>
+    <text x="104" y="103" font-size="12" text-anchor="middle" class="muted">GET /ask?question=…</text>
+
+    <rect x="24" y="190" width="160" height="64" rx="10" fill="var(--warn-soft)" stroke="var(--warn)" stroke-width="1.5"/>
+    <text x="104" y="214" font-size="14" font-weight="700" text-anchor="middle">minikube tunnel</text>
+    <text x="104" y="233" font-size="12" text-anchor="middle" class="muted">127.0.0.1:63277</text>
+    <text x="104" y="248" font-size="11" text-anchor="middle" class="muted">keep terminal open</text>
+
+    <line x1="104" y1="116" x2="104" y2="182" stroke="var(--accent)" stroke-width="2.5"/>
+    <polygon points="98,182 104,192 110,182" fill="var(--accent)"/>
+    <text x="114" y="155" font-size="12" class="muted">1</text>
+
+    <rect x="214" y="52" width="290" height="306" rx="12" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="2"/>
+    <text x="230" y="78" font-size="14" font-weight="700">minikube node (Kubernetes)</text>
+
+    <rect x="240" y="96" width="238" height="58" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+    <text x="359" y="120" font-size="14" font-weight="700" text-anchor="middle">Service: rag-app-service</text>
+    <text x="359" y="140" font-size="12" text-anchor="middle" class="muted">NodePort 31103 → port 8000</text>
+
+    <path d="M 184 222 C 205 222, 210 125, 232 125" fill="none" stroke="var(--accent)" stroke-width="2.5"/>
+    <polygon points="230,119 240,125 230,131" fill="var(--accent)"/>
+    <text x="196" y="170" font-size="12" class="muted">2</text>
+
+    <rect x="232" y="194" width="254" height="148" rx="10" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="6 5"/>
+    <text x="246" y="216" font-size="12" class="muted">Deployment · replicas: 1</text>
+
+    <rect x="252" y="230" width="214" height="94" rx="10" fill="var(--good-soft)" stroke="var(--good)" stroke-width="1.5"/>
+    <text x="359" y="256" font-size="14" font-weight="700" text-anchor="middle">Pod (rag-app image)</text>
+    <text x="359" y="276" font-size="12" text-anchor="middle" class="muted">embed.py, then FastAPI :8000</text>
+    <text x="359" y="296" font-size="12" text-anchor="middle" class="muted">label app: rag-api</text>
+    <text x="359" y="314" font-size="11" text-anchor="middle" class="muted">IP 10.244.0.x (changes)</text>
+
+    <line x1="359" y1="154" x2="359" y2="222" stroke="var(--accent)" stroke-width="2.5"/>
+    <polygon points="353,222 359,232 365,222" fill="var(--accent)"/>
+    <text x="368" y="180" font-size="12" class="muted">3 · by label</text>
+
+    <rect x="534" y="246" width="124" height="62" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+    <text x="596" y="272" font-size="14" font-weight="700" text-anchor="middle">Ollama</text>
+    <text x="596" y="292" font-size="12" text-anchor="middle" class="muted">port 11434</text>
+
+    <line x1="466" y1="277" x2="526" y2="277" stroke="var(--good)" stroke-width="2.5"/>
+    <polygon points="526,271 536,277 526,283" fill="var(--good)"/>
+    <text x="500" y="236" font-size="12" text-anchor="middle" class="muted">4 · OLLAMA_URL</text>
+  </svg>
+
+  <ol>
+    <li><b>You</b> send <code>GET /ask?question=...</code> to <code>127.0.0.1:63277</code>.</li>
+    <li>The <b>minikube tunnel</b> (the <code>minikube service</code> command you left running) passes it into the cluster.</li>
+    <li>The <b>Service</b> looks for pods with the label <code>app: rag-api</code> and forwards to one of them on port 8000.</li>
+    <li>The <b>pod</b> runs FastAPI. To answer, it calls <b>Ollama on your PC</b> at the address in <code>OLLAMA_URL</code>. Ollama is <b>not</b> inside Kubernetes.</li>
+  </ol>
+
+  <div class="callout warn">
+    <p><b>Remember this picture when debugging.</b> An error can happen at any hop. Section 10 shows how one wrong word at hop 4 made the whole chain fail at hop 1.</p>
+  </div>
+  <label class="check"><input type="checkbox" data-sec="s3"> I understand this section</label>
+</section>
+
+<p class="part">Part B · Do it, step by step</p>
+
+<!-- 4 -->
+<section id="s4">
+  <h2><span class="step-num">4</span>Step 1: Start minikube</h2>
+  <p class="sub">Create your practice cluster.</p>
+
+  <p>You need three things installed: <b>Docker Desktop</b> (running), <b>minikube</b> and <b>kubectl</b>. On Windows you can install the last two with winget:</p>
+  <div class="code"><pre><code>winget install -e --id Kubernetes.minikube
+winget install -e --id Kubernetes.kubectl</code></pre></div>
+  <p>Close and reopen the terminal after installing, so Windows picks up the new commands. Then check:</p>
+  <div class="code"><pre><code>minikube version
+kubectl version --client</code></pre></div>
+
+  <p>Now start the cluster (the first run takes a few minutes):</p>
+  <div class="code"><pre><code>minikube start
+kubectl get nodes</code></pre></div>
+  <p>You should see one node called <code>minikube</code> with status <code>Ready</code>.</p>
+
+  <div class="callout">
+    <p><b>What just happened?</b> minikube created a Docker container on your PC and turned it into a Kubernetes node. It also set up kubectl so it knows how to talk to this cluster (stored in a file called the <i>kubeconfig</i>). Check with <code>kubectl config current-context</code>; it should say <code>minikube</code>.</p>
+  </div>
+  <div class="callout warn">
+    <p><b>"minikube is not recognized"?</b> The terminal doesn't know where minikube is installed. Open a new terminal. If that doesn't help, minikube's folder is missing from your PATH. You saw this when one shell knew <code>kubectl</code> but not <code>minikube</code>.</p>
+  </div>
+  <label class="check"><input type="checkbox" data-sec="s4"> I understand this section</label>
+</section>
+
+<!-- 5 -->
+<section id="s5">
+  <h2><span class="step-num">5</span>Step 2: Put your image inside minikube</h2>
+  <p class="sub">The step everyone forgets.</p>
+
+  <p>Kubernetes <b>runs</b> images; it never <b>builds</b> them. And here's the catch: <b>minikube has its own separate Docker inside its node.</b> The <code>rag-app</code> image you built in Part 1 lives in your PC's Docker, which minikube can't see.</p>
+
+  <div class="analogy">
+    <div class="card"><b>Your PC's Docker</b>Has <code>rag-app</code> from <code>docker build</code>.</div>
+    <div class="card"><b>minikube's Docker</b>Empty at first. Kubernetes looks for images <b>here</b>.</div>
+  </div>
+
+  <h3>Option A (easiest): copy the image in</h3>
+  <div class="code"><pre><code>docker build -t rag-app .
+minikube image load rag-app
+minikube image ls        <span class="cm"># check that docker.io/library/rag-app:latest is listed</span></code></pre></div>
+
+  <h3>Option B (the NextWork tutorial's way): build straight inside minikube</h3>
+  <div class="code"><pre><code>& minikube docker-env | Invoke-Expression   <span class="cm"># point THIS terminal's docker at minikube</span>
+docker build -t rag-app .                    <span class="cm"># now builds inside minikube</span></code></pre></div>
+  <p>This only affects the current terminal window. A new terminal talks to your PC's Docker again.</p>
+
+  <div class="callout">
+    <p><b>Why this matters:</b> your <code>deployment.yaml</code> says <code>imagePullPolicy: Never</code>, which means "never download from the internet, only use an image already on the node". If the image isn't there, the pod gets the status <code>ErrImageNeverPull</code>.</p>
+  </div>
+  <label class="check"><input type="checkbox" data-sec="s5"> I understand this section</label>
+</section>
+
+<!-- 6 -->
+<section id="s6">
+  <h2><span class="step-num">6</span>deployment.yaml, line by line</h2>
+  <p class="sub">The order that says "keep my app running".</p>
+
+  <div class="code"><pre><code>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rag-app-deployment
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: rag-api
+  template:
+    metadata:
+      labels:
+        app: rag-api
+    spec:
+      containers:
+      - name: rag-api-container
+        image: rag-app
+        imagePullPolicy: Never
+        ports:
+        - containerPort: 8000
+        env:
+        - name: OLLAMA_URL
+          value: "http://host.docker.internal:11434"</code></pre></div>
+
+  <div class="callout warn">
+    <p><b>YAML rule #1: spaces matter.</b> Indentation shows what belongs to what, like folders inside folders. Use spaces, never tabs. A <code>-</code> starts an item in a list.</p>
+  </div>
+
+  <ul class="flag-list">
+    <li><code>apiVersion: apps/v1</code><span>Which version of the Kubernetes API this object uses. Deployments live in <code>apps/v1</code>. Just copy it.</span></li>
+    <li><code>kind: Deployment</code><span>What type of object this is.</span></li>
+    <li><code>metadata.name</code><span>Its name. You use it in commands like <code>kubectl describe deploy rag-app-deployment</code>.</span></li>
+    <li><code>replicas: 1</code><span><b>How many pods to keep running.</b> Change to 3 and you get 3 copies.</span></li>
+    <li><code>selector.matchLabels</code><span>"The pods I'm in charge of are the ones labelled <code>app: rag-api</code>."</span></li>
+    <li><code>template</code><span><b>The blueprint for each pod.</b> Everything under it describes one pod. Kubernetes stamps out copies from it.</span></li>
+    <li><code>template.metadata.labels</code><span>The sticker put on each new pod. <b>Must match the selector above</b>, or Kubernetes refuses the file.</span></li>
+    <li><code>containers</code><span>The containers in the pod. Here just one, named <code>rag-api-container</code>.</span></li>
+    <li><code>image: rag-app</code><span>The image to run. No tag means <code>rag-app:latest</code>.</span></li>
+    <li><code>imagePullPolicy: Never</code><span>Only use the image already inside minikube (section 5). Never download.</span></li>
+    <li><code>containerPort: 8000</code><span>The port the app listens on inside the container. Like <code>EXPOSE</code>, it's mostly a label.</span></li>
+    <li><code>env</code><span><b>Environment variables</b>, the same thing as <code>-e</code> in <code>docker run</code>. <code>name</code> must be <b>exactly</b> what your code reads with <code>os.environ.get(...)</code>.</span></li>
+  </ul>
+
+  <div class="callout">
+    <p><b>Compare with Part 1:</b> <code>docker run -e OLLAMA_URL=http://host.docker.internal:11434 rag-app</code> is now written down in a file. Writing it down means you (and Kubernetes) can repeat it exactly, every time.</p>
+  </div>
+  <label class="check"><input type="checkbox" data-sec="s6"> I understand this section</label>
+</section>
+
+<!-- 7 -->
+<section id="s7">
+  <h2><span class="step-num">7</span>service.yaml, line by line</h2>
+  <p class="sub">The fixed address that finds your pods.</p>
+
+  <div class="code"><pre><code>apiVersion: v1
+kind: Service
+metadata:
+  name: rag-app-service
+spec:
+  selector:
+    app: rag-api
+  ports:
+  - port: 8000
+    targetPort: 8000
+  type: NodePort</code></pre></div>
+
+  <ul class="flag-list">
+    <li><code>kind: Service</code><span>A stable front door for pods. Services live in <code>apiVersion: v1</code> (no <code>apps/</code>).</span></li>
+    <li><code>selector: app: rag-api</code><span><b>The most important line.</b> "Send traffic to any pod with this label." If it doesn't match the pod's label, the Service has nowhere to send traffic.</span></li>
+    <li><code>port: 8000</code><span>The port <b>the Service</b> listens on inside the cluster.</span></li>
+    <li><code>targetPort: 8000</code><span>The port <b>on the pod</b> to forward to. Must match where your app listens (uvicorn's <code>--port 8000</code>).</span></li>
+    <li><code>type: NodePort</code><span>Also open a port on the node itself, so traffic from outside the cluster can get in. Kubernetes picked <code>31103</code> for you (it chooses from 30000 to 32767).</span></li>
+  </ul>
+
+  <h3>Three ports, one picture</h3>
+  <div class="flow">
+    <div class="box">nodePort 31103<small>door on the node</small></div>
+    <div class="arrow">→</div>
+    <div class="box">port 8000<small>door on the Service</small></div>
+    <div class="arrow">→</div>
+    <div class="box">targetPort 8000<small>door on the pod</small></div>
+  </div>
+
+  <h3>The Service types</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Type</th><th>Who can reach it</th><th>When to use</th></tr>
+    <tr><td><code>ClusterIP</code></td><td>Only things inside the cluster. This is the default.</td><td>A database other pods use.</td></tr>
+    <tr><td><code>NodePort</code></td><td>Also from outside, through a port on every node.</td><td>Learning and minikube (what you used).</td></tr>
+    <tr><td><code>LoadBalancer</code></td><td>The internet, through a cloud load balancer with a public IP.</td><td>Real apps on AWS, Google Cloud or Azure.</td></tr>
+  </table></div>
+  <label class="check"><input type="checkbox" data-sec="s7"> I understand this section</label>
+</section>
+
+<!-- 8 -->
+<section id="s8">
+  <h2><span class="step-num">8</span>Step 3: Apply and watch</h2>
+  <p class="sub">Hand your orders to Kubernetes.</p>
+
+  <p>From the <code>Docker_Rag</code> folder:</p>
+  <div class="code"><pre><code>kubectl apply -f deployment.yaml
+kubectl apply -f service.yaml
+kubectl get pods -w        <span class="cm"># -w = keep watching; Ctrl+C to stop</span></code></pre></div>
+
+  <p><code>kubectl apply</code> means "make the cluster match this file". Run it again after editing the file and Kubernetes changes only what's different. You can also apply a whole folder at once with <code>kubectl apply -f .</code></p>
+
+  <h3>Pod statuses you'll see</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Status</th><th>What it means</th></tr>
+    <tr><td><code>Pending</code></td><td>Accepted, waiting for a place to run.</td></tr>
+    <tr><td><code>ContainerCreating</code></td><td>Setting up the container. Wait a few seconds.</td></tr>
+    <tr><td><code>Running</code> + READY <code>1/1</code></td><td><b>Healthy.</b> This is the goal. ✅</td></tr>
+    <tr><td><code>Running</code> + READY <code>0/1</code></td><td>Started, but not ready yet (or about to crash).</td></tr>
+    <tr><td><code>Error</code></td><td>The container just exited with an error.</td></tr>
+    <tr><td><code>CrashLoopBackOff</code></td><td>It keeps crashing. Kubernetes waits longer before each retry (10s, 20s, 40s … up to 5 minutes). <b>Read the logs.</b></td></tr>
+    <tr><td><code>ErrImageNeverPull</code></td><td>The image isn't inside minikube. Go back to section 5.</td></tr>
+    <tr><td><code>ImagePullBackOff</code></td><td>It tried to download the image and failed (wrong name, or no access).</td></tr>
+  </table></div>
+
+  <div class="callout">
+    <p><b>Read the READY column, not just STATUS.</b> <code>1/1</code> means "1 of 1 containers ready". The RESTARTS column tells you how many times it has crashed. Your broken pod showed <code>0/1</code> with 7 restarts.</p>
+  </div>
+  <label class="check"><input type="checkbox" data-sec="s8"> I understand this section</label>
+</section>
+
+<!-- 9 -->
+<section id="s9">
+  <h2><span class="step-num">9</span>Step 4: Call your app</h2>
+  <p class="sub">Get from your PC into the cluster.</p>
+
+  <div class="code"><pre><code>minikube service rag-app-service --url</code></pre></div>
+  <p>It prints something like <code>http://127.0.0.1:63277</code> and a warning that the terminal must stay open.</p>
+
+  <div class="callout warn">
+    <p><b>Why a tunnel?</b> On Windows with the Docker driver, the minikube node sits inside Docker's private network, so your PC can't reach port 31103 directly. This command builds a temporary bridge from a random port on your PC to the Service. <b>Close the terminal and the bridge closes.</b> Run it again and you get a <b>new port number</b>.</p>
+  </div>
+
+  <p>Now, in a second terminal (or your API client):</p>
+  <div class="code"><pre><code>curl.exe "http://127.0.0.1:63277/ask?question=What%20is%20my%20goal%3F"</code></pre></div>
+  <p>In an API client: method <b>GET</b>, URL <code>http://127.0.0.1:&lt;port&gt;/ask</code>, query parameter <code>question</code>.</p>
+
+  <h3>Match the request to the code</h3>
+  <p>The address isn't up to you. It must match what <code>app.py</code> defines:</p>
+  <div class="code"><pre><code>@app.get("/ask")              <span class="cm"># GET method, path /ask</span>
+def ask(question: str):       <span class="cm"># query parameter named "question"</span></code></pre></div>
+
+  <h3>Another option: port-forward</h3>
+  <div class="code"><pre><code>kubectl port-forward service/rag-app-service 8000:8000</code></pre></div>
+  <p>Then use <code>http://localhost:8000/ask?question=...</code>. Same idea (keep it open), but the port is always 8000. Handy for testing.</p>
+  <label class="check"><input type="checkbox" data-sec="s9"> I understand this section</label>
+</section>
+
+<p class="part">Part C · When it breaks</p>
+
+<!-- 10 -->
+<section id="s10">
+  <h2><span class="step-num">10</span>Case study: what broke and why</h2>
+  <p class="sub">Your real session, step by step. This is where the learning happens.</p>
+
+  <p><b>What you saw:</b> your API client sent <code>POST http://127.0.0.1:63477/query?q=What is my goal ?</code> and got back <i>"Connection was forcibly closed by a peer"</i>, 0 bytes, 0 ms.</p>
+
+  <ol class="timeline">
+    <li class="bad"><b>Look at the pod.</b> <code>kubectl get pods</code> → <code>0/1 CrashLoopBackOff</code>, 6 restarts. The app itself was dead, so the network wasn't the first suspect.</li>
+    <li class="bad"><b>Read the logs.</b> <code>kubectl logs ... --previous</code> → <code>Loaded 4 chunks from profile.txt</code>, then <code>ConnectionError: Failed to connect to Ollama</code> inside <code>embed.py</code> at <code>collection.upsert</code>. The Dockerfile runs <code>embed.py &amp;&amp; uvicorn ...</code>, so when embed.py crashed, the API never started.</li>
+    <li><b>Check the setting.</b> <code>kubectl describe</code> showed <code>OLLAMA_HOST: host.docker.internal:11434</code>.</li>
+    <li class="good"><b>Test the network.</b> A throwaway curl pod reached Ollama at <code>host.docker.internal:11434</code> fine. So the network worked. The first guess (a network problem) was wrong, and the test proved it.</li>
+    <li class="bad"><b>Read the code.</b> <code>embed.py</code> reads <code>os.environ.get("OLLAMA_URL", "http://localhost:11434")</code>. The YAML set <code>OLLAMA_HOST</code>. <b>Different name!</b> So the code never saw it and fell back to <code>localhost</code>, which inside a pod means the pod itself. Same "localhost trap" as Part 1.</li>
+    <li class="good"><b>Fix and apply.</b> Renamed to <code>OLLAMA_URL</code> with <code>http://</code>, ran <code>kubectl apply -f deployment.yaml</code>. Kubernetes replaced the pod: <code>1/1 Running</code>, 0 restarts.</li>
+    <li class="bad"><b>The request was still wrong.</b> The app only has <code>GET /ask?question=</code>. The request used <code>POST /query?q=</code>, and an old tunnel port (63477 instead of the new 63277).</li>
+  </ol>
+
+  <h3>Why it happened: tutorial code vs your code</h3>
+  <p>The NextWork tutorial's manifest and test command were written for <b>its</b> version of the app. Your app is different, and copied settings only work if they match the code they're meant for.</p>
+  <div class="table-wrap"><table>
+    <tr><th>Thing</th><th>NextWork tutorial's app</th><th>Your app</th></tr>
+    <tr><td>Ollama env var</td><td><code>OLLAMA_HOST</code></td><td><code>OLLAMA_URL</code></td></tr>
+    <tr><td>Endpoint</td><td><code>POST /query?q=</code></td><td><code>GET /ask?question=</code></td></tr>
+    <tr><td>Knowledge file</td><td><code>k8s.txt</code></td><td><code>profile.txt</code></td></tr>
+    <tr><td>When embedding runs</td><td>During <code>docker build</code></td><td>Every time the container starts, so Ollama must be reachable at startup</td></tr>
+  </table></div>
+
+  <div class="callout good">
+    <p><b>The lessons:</b></p>
+    <p>1. <b>An env var name in YAML must match the code exactly.</b> Kubernetes doesn't warn you about a variable your code never reads.</p>
+    <p>2. <b>"Connection closed" at the client often means "no healthy pod".</b> Check the pod before blaming the network.</p>
+    <p>3. <b>Test your guesses.</b> The curl pod test took one minute and pointed away from the network and toward the real cause.</p>
+  </div>
+  <label class="check"><input type="checkbox" data-sec="s10"> I understand this section</label>
+</section>
+
+<!-- 11 -->
+<section id="s11">
+  <h2><span class="step-num">11</span>The debugging method</h2>
+  <p class="sub">The same 6 steps work for almost every Kubernetes problem.</p>
+
+  <h3>1. Is the pod healthy?</h3>
+  <div class="code"><pre><code>kubectl get pods</code></pre></div>
+  <h3>2. What did the app print?</h3>
+  <div class="code"><pre><code>kubectl logs deploy/rag-app-deployment              <span class="cm"># the current container</span>
+kubectl logs deploy/rag-app-deployment --previous   <span class="cm"># the one that just crashed</span>
+kubectl logs -f deploy/rag-app-deployment           <span class="cm"># keep following</span></code></pre></div>
+  <p>If <code>--previous</code> says "unable to retrieve container logs", the old container was already cleaned up. Run it without <code>--previous</code>, or right after the next crash.</p>
+  <h3>3. What does Kubernetes say about it?</h3>
+  <div class="code"><pre><code>kubectl describe pod &lt;pod-name&gt;      <span class="cm"># settings, env vars, and Events at the bottom</span>
+kubectl get events --sort-by=.lastTimestamp</code></pre></div>
+  <h3>4. Can a pod reach what it needs?</h3>
+  <div class="code"><pre><code>kubectl run testcurl --rm -it --image=curlimages/curl --restart=Never -- sh
+<span class="cm"># inside:</span>  curl http://host.docker.internal:11434   <span class="cm"># expect "Ollama is running"</span></code></pre></div>
+  <p><code>--rm</code> deletes the test pod when you <code>exit</code>. Or step inside your own pod: <code>kubectl exec -it deploy/rag-app-deployment -- sh</code>, then run <code>env | grep OLLAMA</code> to see which variables the app really got.</p>
+  <h3>5. Does the Service have a pod behind it?</h3>
+  <div class="code"><pre><code>kubectl get endpointslices -l kubernetes.io/service-name=rag-app-service
+kubectl get pods --show-labels</code></pre></div>
+  <p>No address means the selector matches no pod. Check that the labels match. An address can also be listed while the pod is <b>not ready</b> (that happened to you), so always confirm READY <code>1/1</code> too.</p>
+  <h3>6. Is the request right?</h3>
+  <p>Method, path, parameter names and the current tunnel port, all checked against <code>app.py</code>. Status codes help: <code>405</code> = wrong method, <code>404</code> = wrong path, <code>422</code> = missing or wrong parameter.</p>
+
+  <div class="callout">
+    <p><b>Read the code, not just the config.</b> Step 5 in the case study (opening <code>embed.py</code>) solved what all the cluster commands couldn't.</p>
+  </div>
+  <label class="check"><input type="checkbox" data-sec="s11"> I understand this section</label>
+</section>
+
+<!-- 12 -->
+<section id="s12">
+  <h2><span class="step-num">12</span>Making changes</h2>
+  <p class="sub">Two kinds of change, two different loops.</p>
+
+  <h3>You changed a YAML file (env var, replicas, ports)</h3>
+  <div class="code"><pre><code>kubectl apply -f deployment.yaml</code></pre></div>
+  <p>That's it. Kubernetes sees the difference and swaps in new pods. This is what fixed your <code>OLLAMA_URL</code> bug: the pod name changed from <code>...66dfc4d9df-rpzc6</code> to <code>...679644fcf8-mw76m</code> because the pod blueprint changed.</p>
+
+  <h3>You changed code or profile.txt</h3>
+  <div class="flow">
+    <div class="box">1. Rebuild<small>docker build</small></div><div class="arrow">→</div>
+    <div class="box">2. Load<small>minikube image load</small></div><div class="arrow">→</div>
+    <div class="box">3. Restart<small>rollout restart</small></div>
+  </div>
+  <div class="code"><pre><code>docker build -t rag-app .
+minikube image load rag-app
+kubectl rollout restart deployment rag-app-deployment
+kubectl rollout status deployment rag-app-deployment</code></pre></div>
+  <div class="callout warn">
+    <p><b>Why the restart?</b> The YAML didn't change (it still says <code>image: rag-app</code>), so <code>apply</code> sees nothing to do. <code>rollout restart</code> forces new pods, which pick up the new image.</p>
+  </div>
+  <div class="callout good">
+    <p><b>Pro habit: version your tags.</b> Build <code>rag-app:v2</code>, load it, and set <code>image: rag-app:v2</code> in the YAML. Now <code>apply</code> notices the change, you always know which version is running, and you can roll back.</p>
+  </div>
+  <label class="check"><input type="checkbox" data-sec="s12"> I understand this section</label>
+</section>
+
+<p class="part">Part D · Level up</p>
+
+<!-- 13 -->
+<section id="s13">
+  <h2><span class="step-num">13</span>Expert level</h2>
+  <p class="sub">Try each one on your cluster. Each takes a few minutes.</p>
+
+  <h3>Self-healing: kill a pod on purpose</h3>
+  <div class="code"><pre><code>kubectl get pods
+kubectl delete pod &lt;pod-name&gt;
+kubectl get pods -w      <span class="cm"># a new pod appears with a new name</span></code></pre></div>
+  <p>The Deployment wants 1 pod, sees 0, and makes one. That's reconciliation in action.</p>
+
+  <h3>Scaling: run 3 copies</h3>
+  <div class="code"><pre><code>kubectl scale deployment rag-app-deployment --replicas=3
+kubectl get pods -o wide   <span class="cm"># 3 pods, 3 different IPs, 1 Service in front</span></code></pre></div>
+  <p>The Service now shares requests across all 3. Each pod runs its own <code>embed.py</code> and keeps its own copy of the database. To make it permanent, set <code>replicas: 3</code> in the YAML, because the next <code>apply</code> resets what <code>scale</code> did.</p>
+
+  <h3>Rollouts and rollbacks</h3>
+  <div class="code"><pre><code>kubectl rollout history deployment rag-app-deployment
+kubectl rollout undo deployment rag-app-deployment     <span class="cm"># back to the previous version</span></code></pre></div>
+
+  <h3>Readiness and liveness probes: let Kubernetes check health</h3>
+  <p>Right now Kubernetes only knows "the process is alive". A <b>readiness probe</b> asks the app "can you take requests?" and holds back traffic until the answer is yes. A <b>liveness probe</b> restarts the app if it stops answering. FastAPI serves <code>/docs</code> by default, which makes it an easy thing to check. Add this under the container (same level as <code>image</code>):</p>
+  <div class="code"><pre><code>        readinessProbe:
+          httpGet: { path: /docs, port: 8000 }
+          initialDelaySeconds: 10
+          periodSeconds: 5
+        livenessProbe:
+          httpGet: { path: /docs, port: 8000 }
+          initialDelaySeconds: 30
+          periodSeconds: 10</code></pre></div>
+
+  <h3>ConfigMaps: keep settings out of the Deployment</h3>
+  <p>Instead of writing env vars into the Deployment, put them in a <b>ConfigMap</b>, a small named bag of settings that many Deployments can share:</p>
+  <div class="code"><pre><code>apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rag-config
+data:
+  OLLAMA_URL: "http://host.docker.internal:11434"</code></pre></div>
+  <p>Then in the Deployment, replace the <code>env:</code> block with:</p>
+  <div class="code"><pre><code>        envFrom:
+        - configMapRef:
+            name: rag-config</code></pre></div>
+  <p>For passwords and API keys, use a <b>Secret</b> instead. It works the same way but is meant for sensitive values.</p>
+
+  <h3>Resource limits: be a good neighbour</h3>
+  <div class="code"><pre><code>        resources:
+          requests: { cpu: "250m", memory: "512Mi" }   <span class="cm"># guaranteed minimum</span>
+          limits:   { cpu: "1",    memory: "1Gi" }     <span class="cm"># hard maximum</span></code></pre></div>
+  <p><code>250m</code> means a quarter of one CPU core. If the app uses more memory than its limit, Kubernetes kills it with the reason <code>OOMKilled</code>.</p>
+
+  <h3>Namespaces: folders for your cluster</h3>
+  <div class="code"><pre><code>kubectl get pods -A            <span class="cm"># all namespaces, including kube-system</span>
+kubectl create namespace rag
+kubectl apply -f deployment.yaml -n rag</code></pre></div>
+  <p>The <code>kube-system</code> pods you saw (coredns, etcd, kube-apiserver, kube-scheduler…) are Kubernetes' own parts, running as pods too.</p>
+  <label class="check"><input type="checkbox" data-sec="s13"> I understand this section</label>
+</section>
+
+<!-- 14 -->
+<section id="s14">
+  <h2><span class="step-num">14</span>Command reference</h2>
+  <p class="sub">Every command you need, grouped by job. They use your real names (<code>rag-app-deployment</code>, <code>rag-app-service</code>, label <code>app: rag-api</code>). Click a command to copy it.</p>
+
+  <h3>The whole project, start to finish</h3>
+  <div class="code"><pre><code><span class="cm"># 1. Start the cluster</span>
+minikube start
+kubectl get nodes
+
+<span class="cm"># 2. Build the image and copy it into minikube</span>
+cd "E:\Study Folder\Coding_Knowledge\Docker_Rag"
+docker build -t rag-app .
+minikube image load rag-app
+
+<span class="cm"># 3. Deploy</span>
+kubectl apply -f deployment.yaml
+kubectl apply -f service.yaml
+kubectl get pods -w                       <span class="cm"># wait for 1/1 Running, then Ctrl+C</span>
+
+<span class="cm"># 4. Open the tunnel (leave this terminal open)</span>
+minikube service rag-app-service --url
+
+<span class="cm"># 5. In a NEW terminal, ask a question (use the port from step 4)</span>
+curl.exe "http://127.0.0.1:PORT/ask?question=What%20is%20my%20goal%3F"</code></pre></div>
+
+  <h3>Tear it all down</h3>
+  <div class="code"><pre><code>kubectl delete -f service.yaml -f deployment.yaml   <span class="cm"># remove your app</span>
+minikube stop                                       <span class="cm"># pause the cluster, keep everything</span>
+minikube delete                                     <span class="cm"># remove the cluster completely</span></code></pre></div>
+
+  <h3>Search all commands</h3>
+  <input id="cmdFilter" type="search" placeholder="Type to filter, e.g. logs, delete, scale" aria-label="Filter commands" style="width:100%;font:inherit;font-size:16px;padding:10px 14px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);min-height:44px">
+  <div id="cmdref"></div>
+  <p id="cmdNone" class="sub" hidden>No command matches that word.</p>
+
+  <div class="callout">
+    <p><b>Read-only vs changing:</b> <code>get</code>, <code>describe</code>, <code>logs</code>, <code>top</code>, <code>explain</code> and <code>diff</code> only look and never change anything, so use them freely. <code>apply</code>, <code>create</code>, <code>set</code>, <code>scale</code>, <code>rollout</code>, <code>edit</code> and <code>delete</code> change the cluster.</p>
+  </div>
+  <label class="check"><input type="checkbox" data-sec="s14"> I understand this section</label>
+</section>
+
+<!-- 15 -->
+<section id="s15">
+  <h2><span class="step-num">15</span>Common errors and fixes</h2>
+  <p class="sub">Find your error, read the cause. The first four are ones you actually hit.</p>
+
+  <details>
+    <summary>Client: "Connection was forcibly closed by a peer" (0 B, 0 ms)</summary>
+    <p><b>Cause:</b> The tunnel works but no healthy pod is behind the Service, or you're using an old tunnel port.<br><b>Fix:</b> <code>kubectl get pods</code> must show <code>1/1 Running</code>. Use the port from the <i>current</i> <code>minikube service</code> output.</p>
+  </details>
+  <details>
+    <summary>CrashLoopBackOff + "Failed to connect to Ollama"</summary>
+    <p><b>Cause:</b> The app is calling the wrong Ollama address. Most often the env var name in the YAML doesn't match the code, so the code falls back to <code>localhost</code>. It can also mean Ollama isn't running on your PC.<br><b>Fix:</b> Use <code>OLLAMA_URL</code> (exactly what <code>embed.py</code> reads) with <code>http://</code>. Check Ollama with <code>curl.exe http://localhost:11434</code>.</p>
+  </details>
+  <details>
+    <summary>minikube: "MK_USAGE: You must specify service name(s) or --all"</summary>
+    <p><b>Cause:</b> You ran <code>minikube service</code> with no name.<br><b>Fix:</b> <code>minikube service rag-app-service --url</code></p>
+  </details>
+  <details>
+    <summary>kubectl logs --previous: "unable to retrieve container logs"</summary>
+    <p><b>Cause:</b> The crashed container was already cleaned up after a restart.<br><b>Fix:</b> Run <code>kubectl logs deploy/rag-app-deployment</code> without <code>--previous</code>, or try again right after the next crash.</p>
+  </details>
+  <details>
+    <summary>405 Method Not Allowed / 404 Not Found / 422 Unprocessable</summary>
+    <p><b>Cause:</b> The app is up, but the request doesn't match <code>app.py</code>: wrong method (405), wrong path (404), or missing <code>question</code> parameter (422).<br><b>Fix:</b> <code>GET /ask?question=...</code></p>
+  </details>
+  <details>
+    <summary>ErrImageNeverPull</summary>
+    <p><b>Cause:</b> <code>imagePullPolicy: Never</code>, and the image isn't inside minikube.<br><b>Fix:</b> <code>minikube image load rag-app</code>, then delete the pod so it retries.</p>
+  </details>
+  <details>
+    <summary>ImagePullBackOff</summary>
+    <p><b>Cause:</b> Kubernetes tried to download the image from the internet and failed.<br><b>Fix:</b> Set <code>imagePullPolicy: Never</code> for local images, and check the image name is spelled right.</p>
+  </details>
+  <details>
+    <summary>Pod stuck in Pending</summary>
+    <p><b>Cause:</b> Not enough CPU or memory on the node, or minikube is unhealthy.<br><b>Fix:</b> <code>kubectl describe pod</code> and read Events. Lower <code>requests</code>, or restart with <code>minikube start --memory=4096</code>.</p>
+  </details>
+  <details>
+    <summary>kubectl: "connection refused" / "Unable to connect to the server"</summary>
+    <p><b>Cause:</b> The cluster isn't running (or Docker Desktop is closed).<br><b>Fix:</b> Start Docker Desktop, then <code>minikube start</code>.</p>
+  </details>
+  <details>
+    <summary>"minikube" is not recognized as a command</summary>
+    <p><b>Cause:</b> Your terminal doesn't know minikube's install folder.<br><b>Fix:</b> Open a new terminal after installing. If it still fails, add minikube's folder to your PATH.</p>
+  </details>
+  <details>
+    <summary>Service has no endpoints</summary>
+    <p><b>Cause:</b> The Service <code>selector</code> doesn't match the pod labels, or no pod is ready.<br><b>Fix:</b> Compare <code>kubectl get pods --show-labels</code> with <code>service.yaml</code>. Both must say <code>app: rag-api</code>.</p>
+  </details>
+  <details>
+    <summary>I changed my code but the app didn't change</summary>
+    <p><b>Cause:</b> The old image is still inside minikube, or the pods weren't replaced.<br><b>Fix:</b> Rebuild, <code>minikube image load</code>, <code>kubectl rollout restart</code> (section 12).</p>
+  </details>
+  <details>
+    <summary>error converting YAML / mapping values are not allowed</summary>
+    <p><b>Cause:</b> Bad indentation, a tab character, or a missing space after a colon.<br><b>Fix:</b> Use spaces only, and write <code>key: value</code> with a space after the colon.</p>
+  </details>
+  <label class="check"><input type="checkbox" data-sec="s15"> I understand this section</label>
+</section>
+
+<!-- 16 -->
+<section id="s16">
+  <h2><span class="step-num">16</span>Test yourself</h2>
+  <p class="sub">Answer out loud before you click.</p>
+
+  <details><summary>1. What does "desired state" mean in Kubernetes?</summary>
+    <p>You describe what you want (for example "1 pod of rag-app"), and Kubernetes keeps changing the cluster until reality matches. It keeps checking forever.</p></details>
+  <details><summary>2. What's the difference between a Pod and a Deployment?</summary>
+    <p>A Pod is one running copy of your container. A Deployment is the rule that keeps the right number of Pods alive and replaces them when they die.</p></details>
+  <details><summary>3. Why do we need a Service if pods already have IP addresses?</summary>
+    <p>Pod IPs change every time a pod is replaced. The Service gives a fixed name and port, and finds the current pods by label.</p></details>
+  <details><summary>4. You built <code>rag-app</code> with <code>docker build</code>, but the pod says <code>ErrImageNeverPull</code>. Why?</summary>
+    <p>minikube has its own Docker. The image is on your PC, not inside minikube. Run <code>minikube image load rag-app</code>.</p></details>
+  <details><summary>5. The YAML sets <code>OLLAMA_HOST</code> but the code reads <code>OLLAMA_URL</code>. What happens?</summary>
+    <p>The code doesn't find <code>OLLAMA_URL</code>, uses its default <code>http://localhost:11434</code>, which inside the pod points to the pod itself, and it crashes with "Failed to connect to Ollama".</p></details>
+  <details><summary>6. In a Service, what's the difference between <code>port</code> and <code>targetPort</code>?</summary>
+    <p><code>port</code> is where the Service listens. <code>targetPort</code> is the port on the pod it forwards to (where your app actually listens).</p></details>
+  <details><summary>7. Your client says "connection forcibly closed". What do you check first?</summary>
+    <p><code>kubectl get pods</code>. If the pod isn't <code>1/1 Running</code>, the Service has nothing to forward to. Then make sure you're using the current tunnel port.</p></details>
+  <details><summary>8. You edited <code>app.py</code>. Is <code>kubectl apply -f deployment.yaml</code> enough?</summary>
+    <p>No. The YAML didn't change, so nothing happens. Rebuild the image, load it into minikube, then <code>kubectl rollout restart deployment rag-app-deployment</code>.</p></details>
+  <details><summary>9. You delete the pod by hand. What happens and why?</summary>
+    <p>A new pod with a new name appears within seconds, because the Deployment wants 1 pod, sees 0, and creates one (self-healing).</p></details>
+  <details><summary>10. Why must the minikube service terminal stay open on Windows?</summary>
+    <p>With the Docker driver, the node isn't directly reachable from your PC. That command is a live tunnel; closing it closes the port.</p></details>
+  <details><summary>11. What's the difference between a readiness probe and a liveness probe?</summary>
+    <p>Readiness: "send me traffic only when I'm ready". Liveness: "restart me if I stop answering".</p></details>
+  <details><summary>12. Your app returns 405. Is Kubernetes broken?</summary>
+    <p>No. A 405 comes from your app, so the whole path works. You used the wrong HTTP method (POST instead of GET).</p></details>
+  <label class="check"><input type="checkbox" data-sec="s16"> I understand this section</label>
+</section>
+
+<section>
+  <h2>Where to go next</h2>
+  <ul>
+    <li>Try every command in section 13 on your own cluster. Doing it is how it sticks.</li>
+    <li>The tutorial this project followed: <a href="https://nextwork.ai/projects/c7d88b59-89df-52af-b9d7-13bf1777e1c8?track=high">NextWork: Deploy a RAG API to Kubernetes</a>. Remember its app uses different names than yours (section 10).</li>
+    <li>The official docs: <a href="https://kubernetes.io/docs/tutorials/kubernetes-basics/">Kubernetes Basics tutorial</a> and <a href="https://minikube.sigs.k8s.io/docs/">minikube docs</a>.</li>
+    <li>Next topics after this: Ingress (nice URLs instead of ports), Helm (packaged YAML), and running on a real cloud cluster.</li>
+  </ul>
+</section>
+
+<footer>Kubernetes Deployment Basics · Part 2, built around the Docker_Rag project</footer>
+</div>
+
+<script>
+{
+  // [command, explanation, kind]  kind: r = read-only, c = changes things, d = deletes
+  var GROUPS = [
+    { t: "1. minikube: the cluster itself", n: "These control the practice cluster on your PC.", rows: [
+      ["minikube start", "Create or start the cluster. First run takes a few minutes.", "c"],
+      ["minikube start --memory=4096 --cpus=2", "Start with more memory (MB) and CPU cores.", "c"],
+      ["minikube status", "Is the cluster running?", "r"],
+      ["minikube version", "Which minikube version is installed.", "r"],
+      ["minikube ip", "The node's IP address.", "r"],
+      ["minikube dashboard", "Open a web page that shows everything in the cluster.", "r"],
+      ["minikube service list", "List all Services and their URLs.", "r"],
+      ["minikube service rag-app-service --url", "Open a tunnel to your Service. Keep the terminal open.", "r"],
+      ["minikube tunnel", "Give LoadBalancer-type Services an address (keep open).", "c"],
+      ["minikube image load rag-app", "Copy an image from your PC's Docker into minikube.", "c"],
+      ["minikube image ls", "List images inside minikube.", "r"],
+      ["minikube image rm rag-app", "Delete an image from inside minikube.", "d"],
+      ["& minikube docker-env | Invoke-Expression", "Point this terminal's docker command at minikube (PowerShell).", "c"],
+      ["minikube addons list", "List optional extras (dashboard, metrics-server, ingress…).", "r"],
+      ["minikube addons enable metrics-server", "Turn on CPU and memory numbers for kubectl top.", "c"],
+      ["minikube ssh", "Open a shell inside the minikube node. Type exit to leave.", "r"],
+      ["minikube logs", "minikube's own logs, for when the cluster won't start.", "r"],
+      ["minikube stop", "Pause the cluster. Everything is kept for next time.", "c"],
+      ["minikube delete", "Remove the cluster and everything in it.", "d"]
+    ]},
+    { t: "2. Setup and connection", n: "Check that kubectl is talking to the right cluster.", rows: [
+      ["kubectl version --client", "Which kubectl version is installed.", "r"],
+      ["kubectl cluster-info", "Where the cluster's API server is.", "r"],
+      ["kubectl config current-context", "Which cluster kubectl is using now (should say minikube).", "r"],
+      ["kubectl config get-contexts", "All clusters kubectl knows about.", "r"],
+      ["kubectl config use-context minikube", "Switch kubectl to the minikube cluster.", "c"],
+      ["kubectl get nodes", "List the machines in the cluster.", "r"],
+      ["kubectl api-resources", "Every kind of object and its short name.", "r"],
+      ["kubectl explain deployment.spec", "Built-in docs for any YAML field. Go deeper: deployment.spec.template.", "r"]
+    ]},
+    { t: "3. View: get", n: "See what exists. Add -o wide for more columns, -w to keep watching.", rows: [
+      ["kubectl get pods", "List pods: STATUS, READY, RESTARTS, AGE.", "r"],
+      ["kubectl get pods -o wide", "Also show each pod's IP and node.", "r"],
+      ["kubectl get pods -w", "Watch pods change live. Ctrl+C to stop.", "r"],
+      ["kubectl get pods --show-labels", "Show each pod's labels.", "r"],
+      ["kubectl get pods -l app=rag-api", "Only pods with this label.", "r"],
+      ["kubectl get pods -A", "Pods in every namespace, including Kubernetes' own.", "r"],
+      ["kubectl get deploy", "List Deployments.", "r"],
+      ["kubectl get rs", "List ReplicaSets (made by Deployments).", "r"],
+      ["kubectl get svc", "List Services with their ports.", "r"],
+      ["kubectl get deploy,pods,svc", "Several kinds in one go.", "r"],
+      ["kubectl get all", "Most common objects in the current namespace.", "r"],
+      ["kubectl get endpointslices -l kubernetes.io/service-name=rag-app-service", "Which pod IPs the Service is sending traffic to.", "r"],
+      ["kubectl get events --sort-by=.lastTimestamp", "Recent cluster events, newest last.", "r"],
+      ["kubectl get configmaps", "List ConfigMaps.", "r"],
+      ["kubectl get namespaces", "List namespaces.", "r"]
+    ]},
+    { t: "4. View: details", n: "Look inside one object.", rows: [
+      ["kubectl describe pod <pod-name>", "Everything about a pod, with Events at the bottom. Best first stop when a pod is broken.", "r"],
+      ["kubectl describe deploy rag-app-deployment", "Deployment details: image, env vars, replicas, events.", "r"],
+      ["kubectl describe svc rag-app-service", "Service details: selector, ports, endpoints.", "r"],
+      ["kubectl get deploy rag-app-deployment -o yaml", "The full live YAML, as Kubernetes stores it.", "r"],
+      ["kubectl get pods -o jsonpath=\"{.items[*].status.podIP}\"", "Pull out one field (here, the pod IPs).", "r"],
+      ["kubectl top pods", "CPU and memory per pod (needs metrics-server).", "r"],
+      ["kubectl top nodes", "CPU and memory per node (needs metrics-server).", "r"]
+    ]},
+    { t: "5. Logs", n: "What your app printed. This is where Python errors show up.", rows: [
+      ["kubectl logs deploy/rag-app-deployment", "Logs of the current container.", "r"],
+      ["kubectl logs deploy/rag-app-deployment --previous", "Logs of the container that just crashed.", "r"],
+      ["kubectl logs -f deploy/rag-app-deployment", "Keep following new lines. Ctrl+C to stop.", "r"],
+      ["kubectl logs deploy/rag-app-deployment --tail=50", "Only the last 50 lines.", "r"],
+      ["kubectl logs deploy/rag-app-deployment --since=10m", "Only the last 10 minutes.", "r"],
+      ["kubectl logs <pod-name>", "Logs of one specific pod.", "r"],
+      ["kubectl logs -l app=rag-api", "Logs from all pods with this label.", "r"]
+    ]},
+    { t: "6. Create and apply", n: "Put things into the cluster.", rows: [
+      ["kubectl apply -f deployment.yaml", "Create or update what the file describes.", "c"],
+      ["kubectl apply -f service.yaml", "Create or update the Service.", "c"],
+      ["kubectl apply -f .", "Apply every YAML file in this folder.", "c"],
+      ["kubectl diff -f deployment.yaml", "Preview what apply would change, without changing it.", "r"],
+      ["kubectl apply -f deployment.yaml --dry-run=client", "Check the file for mistakes without sending it.", "r"],
+      ["kubectl create deployment rag-app-deployment --image=rag-app --dry-run=client -o yaml > new-deployment.yaml", "Generate a starter YAML file instead of writing it by hand.", "r"],
+      ["kubectl expose deployment rag-app-deployment --type=NodePort --port=8000", "Create a Service without writing service.yaml.", "c"],
+      ["kubectl create namespace rag", "Create a namespace (a folder for objects).", "c"],
+      ["kubectl create configmap rag-config --from-literal=OLLAMA_URL=http://host.docker.internal:11434", "Create a ConfigMap of settings.", "c"],
+      ["kubectl create secret generic rag-secret --from-literal=API_KEY=changeme", "Create a Secret for sensitive values.", "c"]
+    ]},
+    { t: "7. Run, get inside, connect", n: "Test things and reach your app.", rows: [
+      ["kubectl run testcurl --rm -it --image=curlimages/curl --restart=Never -- sh", "Throwaway pod with curl. Deleted when you type exit.", "c"],
+      ["kubectl exec -it deploy/rag-app-deployment -- sh", "Open a shell inside your running pod.", "r"],
+      ["kubectl exec deploy/rag-app-deployment -- env", "Print the env vars your app actually has.", "r"],
+      ["kubectl exec deploy/rag-app-deployment -- ls /app", "Run one command inside the pod.", "r"],
+      ["kubectl port-forward svc/rag-app-service 8000:8000", "Reach the Service at localhost:8000 (keep open).", "r"],
+      ["kubectl port-forward pod/<pod-name> 8000:8000", "Reach one pod directly.", "r"],
+      ["kubectl cp <pod-name>:/app/profile.txt ./copy.txt", "Copy a file out of a pod.", "r"],
+      ["kubectl attach testcurl -c testcurl -i -t", "Reconnect to a pod's terminal you left.", "r"]
+    ]},
+    { t: "8. Update and scale", n: "Change what's running.", rows: [
+      ["kubectl rollout restart deployment rag-app-deployment", "Replace all pods, to pick up a freshly loaded image.", "c"],
+      ["kubectl rollout status deployment rag-app-deployment", "Wait and show progress of an update.", "r"],
+      ["kubectl rollout history deployment rag-app-deployment", "List past versions.", "r"],
+      ["kubectl rollout undo deployment rag-app-deployment", "Go back to the previous version.", "c"],
+      ["kubectl rollout undo deployment rag-app-deployment --to-revision=1", "Go back to a specific version.", "c"],
+      ["kubectl scale deployment rag-app-deployment --replicas=3", "Run 3 pods. (The next apply resets it to the YAML's number.)", "c"],
+      ["kubectl set image deployment/rag-app-deployment rag-api-container=rag-app:v2", "Switch to a new image tag.", "c"],
+      ["kubectl set env deployment/rag-app-deployment OLLAMA_URL=http://host.docker.internal:11434", "Change an env var without editing the file.", "c"],
+      ["kubectl set env deployment/rag-app-deployment --list", "Show the Deployment's env vars.", "r"],
+      ["kubectl edit deployment rag-app-deployment", "Open the live YAML in an editor, save to apply.", "c"],
+      ["kubectl label pod <pod-name> tier=backend", "Add a label to an object.", "c"]
+    ]},
+    { t: "9. Delete", n: "Remove things. The Deployment recreates pods you delete; delete the Deployment to stop them for good.", rows: [
+      ["kubectl delete -f deployment.yaml", "Delete what the file created.", "d"],
+      ["kubectl delete -f service.yaml -f deployment.yaml", "Delete your whole app.", "d"],
+      ["kubectl delete -f .", "Delete everything from every YAML in this folder.", "d"],
+      ["kubectl delete pod <pod-name>", "Delete one pod. A new one appears (self-healing).", "d"],
+      ["kubectl delete pods -l app=rag-api", "Delete all pods with this label.", "d"],
+      ["kubectl delete pod <pod-name> --grace-period=0 --force", "Force-remove a pod stuck in Terminating.", "d"],
+      ["kubectl delete deployment rag-app-deployment", "Delete the Deployment and its pods.", "d"],
+      ["kubectl delete service rag-app-service", "Delete the Service.", "d"],
+      ["kubectl delete configmap rag-config", "Delete a ConfigMap.", "d"],
+      ["kubectl delete namespace rag", "Delete a namespace and everything in it.", "d"],
+      ["kubectl delete all --all", "Delete most objects in the current namespace. Use with care.", "d"]
+    ]},
+    { t: "10. Shortcuts and flags", n: "Type less. Every short name works anywhere the long one does.", rows: [
+      ["kubectl get po", "po = pods", "r"],
+      ["kubectl get deploy", "deploy = deployments", "r"],
+      ["kubectl get svc", "svc = services", "r"],
+      ["kubectl get rs", "rs = replicasets", "r"],
+      ["kubectl get ns", "ns = namespaces", "r"],
+      ["kubectl get cm", "cm = configmaps", "r"],
+      ["kubectl get no", "no = nodes", "r"],
+      ["kubectl get pods -n kube-system", "-n = pick a namespace.", "r"],
+      ["kubectl get pods -o yaml", "-o = output format: wide, yaml, json, name.", "r"],
+      ["kubectl get pods -l app=rag-api -w", "-l = filter by label, -w = watch.", "r"]
+    ]}
+  ];
+  var KIND = { r: ["ro", "read-only"], c: ["ch", "changes"], d: ["dg", "deletes"] };
+  var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+  var ref = document.getElementById("cmdref");
+  ref.innerHTML = GROUPS.map(function (g) {
+    return '<div class="grp"><h3>' + esc(g.t) + '</h3><p class="gnote">' + esc(g.n) + '</p><div class="table-wrap"><table class="cmdt"><tr><th>Command</th><th>What it does</th></tr>' +
+      g.rows.map(function (r) {
+        var k = KIND[r[2]];
+        return '<tr><td><button type="button" class="cmd" title="Click to copy">' + esc(r[0]) + '</button></td><td>' + esc(r[1]) + '<span class="tag ' + k[0] + '">' + k[1] + '</span></td></tr>';
+      }).join("") + '</table></div></div>';
+  }).join("");
+  ref.addEventListener("click", function (e) {
+    var b = e.target.closest(".cmd");
+    if (!b) return;
+    var txt = b.textContent;
+    try {
+      navigator.clipboard.writeText(txt).then(function () {
+        b.classList.add("ok"); b.textContent = "Copied!";
+        setTimeout(function () { b.classList.remove("ok"); b.textContent = txt; }, 1000);
+      }, function () {});
+    } catch (err) {}
+  });
+  var filt = document.getElementById("cmdFilter");
+  filt.addEventListener("input", function () {
+    var q = filt.value.trim().toLowerCase(), any = false;
+    ref.querySelectorAll(".grp").forEach(function (g) {
+      var shown = 0;
+      g.querySelectorAll("tr").forEach(function (tr, i) {
+        if (i === 0) return;
+        var hit = !q || tr.textContent.toLowerCase().indexOf(q) > -1;
+        tr.hidden = !hit; if (hit) shown++;
+      });
+      g.hidden = shown === 0; if (shown) any = true;
+    });
+    document.getElementById("cmdNone").hidden = any;
+  });
+
+  document.querySelectorAll(".code").forEach(function (block) {
+    var btn = document.createElement("button");
+    btn.className = "copy"; btn.type = "button"; btn.textContent = "Copy";
+    btn.addEventListener("click", function () {
+      var text = block.querySelector("pre").innerText;
+      var done = function () { btn.textContent = "Copied!"; setTimeout(function () { btn.textContent = "Copy"; }, 1500); };
+      try {
+        navigator.clipboard.writeText(text).then(done, function () { btn.textContent = "Select & copy"; });
+      } catch (e) { btn.textContent = "Select & copy"; }
+    });
+    block.appendChild(btn);
+  });
+
+  var boxes = document.querySelectorAll("input[data-sec]");
+  var state = {};
+  try { state = JSON.parse(localStorage.getItem("k8sStudyProgress") || "{}"); } catch (e) { state = {}; }
+  function update() {
+    var done = 0;
+    boxes.forEach(function (b) { if (b.checked) done++; });
+    document.getElementById("progress").firstChild.textContent = "Progress: " + done + " of " + boxes.length + " sections done";
+    document.getElementById("bar").style.width = (done / boxes.length * 100) + "%";
+  }
+  boxes.forEach(function (b) {
+    b.checked = !!state[b.dataset.sec];
+    b.addEventListener("change", function () {
+      state[b.dataset.sec] = b.checked;
+      try { localStorage.setItem("k8sStudyProgress", JSON.stringify(state)); } catch (e) {}
+      update();
+    });
+  });
+  update();
+}
+</script>
+</body>
+</html>
